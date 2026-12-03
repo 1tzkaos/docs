@@ -3,23 +3,24 @@
 A swap carries three numbers that look like a price. They mean different things,
 and only one of them is right for every venue and every date.
 
-### Start with `price_per_token`
+### Start with `price_sol`
 
-`price_per_token` is the price the trade actually executed at, computed from the
-trade's own two legs and nothing else — it is exactly `sol_amount / token_amount`.
+`price_sol` is the price the trade actually executed at, computed from the
+trade's own two legs and nothing else — it is exactly `sol_amount / (token_amount_atomic / 10 ** quote_decimals)`.
 Because it never touches pool reserves, nothing about how a venue reports its
 reserves can bias it, which is what makes it the one price field that is correct
 on all ten venues and across all of history.
 
-It arrives as **lamports per atomic token unit**. Scale it once to get SOL per
-whole token:
+It arrives as **SOL per whole token**, already decimals-adjusted, so use it as
+it is. REST, the WebSocket frames and the gRPC swap stream all carry it. It is
+`null` when no price can be stated: a swap with no SOL leg, a price of 0, or a
+token whose decimals are unknown (`quote_decimals` of `0` means unknown). You can
+also derive it from the two legs of the frame you already have:
 
 ```js
-const solPerToken = price_per_token * 10 ** (quote_decimals - base_decimals);
+const solPerToken =
+  sol_amount / (Number(token_amount_atomic) / 10 ** quote_decimals);
 ```
-
-The streaming feeds don't carry the field, but they carry both legs, so the same
-number is `sol_amount / token_amount` from the frame you already have.
 
 <Note>
 **`base_decimals` and `quote_decimals` are the reverse of the usual convention.**
@@ -76,11 +77,11 @@ It's `null`:
 - on `meteora_dbc` and `meteora_pools`;
 - on the six venues in the second row, for swaps from before that venue started computing it, and for swaps that couldn't be priced;
 - on trades made by pump.fun's own Mayhem program (`agent_trade = 2`), and on older zero-fee `pumpfun` trades by the same program from before `agent_trade` existed;
-- on **dust trades**, where the smaller leg (`sol_amount` or `token_amount`, in base units) is under **10,000**. At that size one unit of integer rounding moves the executed price by more than 1 bp, so any number would be rounding noise.
+- on **dust trades**, where the smaller leg (`sol_amount_lamports` or `token_amount_atomic`, in base units) is under **10,000**. At that size one unit of integer rounding moves the executed price by more than 1 bp, so any number would be rounding noise.
 
 In rare cases a stream frame carries `0` for a swap that REST serves as `null`: a swap on one of the six venues in the second row whose computed value landed on exactly `0`. Treat both as unknown.
 
-On `pumpswap` the comparison is corrected for the SOL a pump.fun-migrated pool holds outside the account the swap reports, so it does **not** inherit the understatement described for `pool_price`. The same correction is applied on REST and WebSocket, so the surfaces agree for a given swap, apart from the rare `0` above and one more documented limit: REST clamps `price_impact_bps` to the Int16 range (−32,768 to 32,767), while the WebSocket feed carries the full value, so beyond that range they differ by design. It measures impact relative to the pool, not slippage against an external reference — for that, compare `price_per_token` to a reference you control.
+On `pumpswap` the comparison is corrected for the SOL a pump.fun-migrated pool holds outside the account the swap reports, so it does **not** inherit the understatement described for `pool_price`. The same correction is applied on REST and WebSocket, so the surfaces agree for a given swap, apart from the rare `0` above and one more documented limit: REST clamps `price_impact_bps` to the Int16 range (−32,768 to 32,767), while the WebSocket feed carries the full value, so beyond that range they differ by design. It measures impact relative to the pool, not slippage against an external reference — for that, compare `price_sol` to a reference you control.
 
 ### For a price series, use candles
 
@@ -97,5 +98,5 @@ pool's off-vault SOL is accounted for. Most of those moves are small; the larges
 single one in that window was **135×**, on a pool drained to near-zero SOL, where
 the fixed shortfall dominates whatever is left.
 
-When you need a price you can act on, derive it from `price_per_token` over the
+When you need a price you can act on, derive it from `price_sol` over the
 swaps in the window rather than reading the bar close.

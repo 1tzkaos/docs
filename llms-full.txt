@@ -108,14 +108,14 @@ const res = await fetch(
   { headers: { 'Authorization': 'Bearer ohlcv_live_sk_<your_key>' } }
 );
 const { data: candles } = await res.json();
-// volume_sol is in **lamports** — divide by 1e9 to get SOL.
+// volume_sol is whole SOL (volume_lamports is the same amount in lamports).
 candles.forEach(c =>
-  console.log(c.timestamp, c.close, `vol ${(c.volume_sol / 1e9).toFixed(2)} SOL`)
+  console.log(c.timestamp, c.close, `vol ${c.volume_sol.toFixed(2)} SOL`)
 );
 ```
 </CodeGroup>
 
-Each candle is built from real trade events — `volume_sol`, `volume_token`, `trade_count`, `buy_count`, `sell_count`, and `unique_traders` are exact, not approximations. See [Swap-event OHLCV](/concepts/swap-event-ohlcv) for why this matters.
+Each candle is built from real trade events — `volume_sol`, `volume_lamports`, `volume_token_atomic`, `trade_count`, `buy_count`, `sell_count`, and `unique_traders` are exact, not approximations. See [Swap-event OHLCV](/concepts/swap-event-ohlcv) for why this matters.
 
 ## What's next
 
@@ -237,6 +237,55 @@ Full error catalog: see [Quotas & errors](/concepts/quotas-errors#error-codes).
 
 # changelog
 
+
+<Update label="2026-12-02" description="Changed: amount fields now carry their unit in the name. Removed: result counts. Fixed: hasNextPage">
+**Changed.** Amount fields on candles and swaps now say their unit in the name. This is a one-step change: the old names are removed in the same release, with no overlap period, no deprecation window and no `Sunset` header. Update your client before you move to this release.
+
+The rule: a name with `sol` and no `lamports` is **whole SOL**, a float, so you never divide it by 1e9; `*_lamports` is a u64 integer in lamports (a JSON number); `*_atomic` is a u64 in the token's atomic units, sent as a **decimal string** (a u64 can exceed 2^53); `price_sol` is SOL per whole token. A SOL-valued field with no SOL value (a swap with no SOL leg, a price of 0, unknown token decimals) is `null`, never `0`.
+
+**The names that stay now carry whole SOL.** These fields keep their names, and their value changes from lamports to whole SOL. The lamports value moves to a new `*_lamports` field next to it:
+
+| Field (keeps its name) | Was | Now | The lamports value is now in |
+| --- | --- | --- | --- |
+| `sol_amount` (swaps) | lamports | whole SOL, or `null` | `sol_amount_lamports` |
+| `virtual_sol_reserves`, `real_sol_reserves` | lamports | whole SOL, or `null` | `virtual_sol_reserves_lamports`, `real_sol_reserves_lamports` |
+| `volume_sol` (candles, `/candles/latest`, `/chart`, `/price/history` and its range sum, `/ws/ohlcv`, the `price:{addr}:{tf}` WebSocket room) | lamports | whole SOL | `volume_lamports` |
+| `min_sol`, `max_sol` (filters and query parameters) | lamports | whole SOL | `min_lamports`, `max_lamports` |
+| `lp_sol_pulled` (WebSocket and alert frames; `GET /rugs` already had it) | lamports | whole SOL | `lp_sol_pulled_lamports` |
+
+**Added:** `sol_amount_lamports`, `virtual_sol_reserves_lamports`, `real_sol_reserves_lamports`, `volume_lamports`, `lp_sol_pulled_lamports`, `token_amount_atomic`, `virtual_token_reserves_atomic`, `real_token_reserves_atomic`, `volume_token_atomic`, `fee_lamports`, `creator_fee_lamports`, `cashback_lamports`, `price_sol`, and `min_lamports` and `max_lamports` filters. In GraphQL: `solAmount`, `solAmountLamports`, `tokenAmountAtomic`, `volumeSol`, `volumeLamports`, `volumeTokenAtomic`, `priceSol` and the matching reserve and fee fields. In gRPC: `sol_amount` (24), `sol_amount_lamports` (21), `token_amount_atomic` (22), `price_sol` (23) on `UnifiedSwap`, and `min_lamports`, `max_lamports`, `min_sol`, `max_sol` on `SwapFilter`.
+
+**Removed:**
+
+| Removed | Use instead |
+| --- | --- |
+| `token_amount`, `volume_token`, `virtual_token_reserves`, `real_token_reserves` | `token_amount_atomic`, `volume_token_atomic`, `virtual_token_reserves_atomic`, `real_token_reserves_atomic` (decimal strings) |
+| `fee`, `creator_fee`, `cashback` | `fee_lamports`, `creator_fee_lamports`, `cashback_lamports` |
+| `price_per_token` on swaps (REST, WebSocket, gRPC, GraphQL `pricePerToken`) | `price_sol`. **The unit changes:** the old field was lamports per atomic token unit, and `price_sol` is SOL per whole token, already decimal-adjusted. Remove any `10 ** (quote_decimals - base_decimals)` scaling you applied to it. |
+| GraphQL `totalCount` on `SwapConnection` | `pageInfo.hasNextPage`. It was the length of the page, never a total. |
+| REST `total` on `/swaps`, `/swaps/range`, `/swaps/whale` and `/swaps/{signature}` | `swaps.length`. It was the length of the page, never a total. (`/pool-events` keeps its `total`.) |
+
+**Fixed.** GraphQL `pageInfo.hasNextPage` and REST `has_more` are now exact: the server reads one row past your `limit` and reports whether it exists. Page until it is `false`.
+
+**Also changed.**
+
+- **Stats totals in GraphQL** (`totalSolVolume` on trader and token stats, `totalVolumeSol`, `totalVolumeSolFormatted`) are `Float` in whole SOL, where they were strings. REST stats are unchanged.
+- **Price stream.** gRPC `PriceStream` `price` is SOL per whole token. A swap with no stateable price (a zero token amount, or unknown decimals) is skipped, never sent as a raw lamports-per-atom ratio.
+- **Size filters.** On `/swaps`, `/swaps/range` and `/swaps/whale`, `min_sol` takes whole SOL (`min_sol=0.5`) and `min_lamports` takes an integer. A `min_sol` of 1,000,000 or more is refused with HTTP 400 that names `min_lamports`; two spellings that disagree are refused too. On the WebSocket a refused filter gets an `INVALID_MESSAGE` frame and the connection closes with code 1008. In GraphQL `SwapFilter`, `minLamports` and `maxLamports` are `Lamports`, and a lamports value in `minSol` or `maxSol` is rejected. `whaleSwaps` takes `minSol` (default 10) or `minLamports`.
+- **Responses** of `/swaps`, `/swaps/range` and `/swaps/whale` are `{swaps, has_more, price_semantics}` (plus `since_ms` on `/swaps/whale` and, with a start time, `/swaps/range`).
+
+Where this applies: `/swaps`, `/swaps/range`, `/swaps/whale`, `/swaps/{signature}`, `/swaps/trader/{wallet}`, `/swaps/token/{mint}`, `/ws/swaps`, the gRPC swap stream and GraphQL `swaps`, plus the candle routes, `/rugs`, the `rugs` room and `pool_event` frames.
+
+**What breaks if you do not update:**
+
+- **A client that still divides `volume_sol`, `sol_amount` or `*_sol_reserves` by 1e9.** Those fields now hold whole SOL, so the result is 1e-9 of the true value. This does not error: update it first.
+- **A client that sends `min_sol` in lamports.** A value of 1,000,000 or more gets HTTP 400 (a closed WebSocket); a smaller one is read as that many SOL, a much stricter filter than you meant.
+- **A client that reads a removed field** (`token_amount`, `volume_token`, `virtual_token_reserves`, `real_token_reserves`, `fee`, `creator_fee`, `cashback`, `price_per_token`) finds it missing.
+- **A client that reads `price_per_token`** and scaled it by `10 ** (quote_decimals - base_decimals)` now reads a missing field. Read `price_sol` and do not scale it.
+- **A client that reads GraphQL `totalCount` or REST `total`** on the swaps routes finds it missing. Use the page length and `hasNextPage` / `has_more`.
+- **A GraphQL client that treated `totalSolVolume` as a string** now gets a number.
+- **A gRPC client built from the old proto** misses the new fields. Its `min_sol` / `max_sol` (field numbers 5 and 6) are ignored, so its size filter is off. Regenerate from the new proto.
+</Update>
 
 <Update label="2026-11-19" description="Added: quote side of each pool on GET /api/v1/pairs">
 **Added.** Each pair returned for a token now says what the pool is quoted in. A pool quoted in a token other than SOL used to read like an idle SOL pool, because its `recent_volume_sol` is `0`. Five keys are added to every `Pair`; existing keys are unchanged.
@@ -452,7 +501,7 @@ Dexploit doesn't do that. Candles are built from each successful on-chain swap a
 
 Building from events instead of state changes a few things you can rely on:
 
-- **Volume is exact.** `volume_sol` and `volume_token` on each candle are the sum of actual swap amounts within the bar.
+- **Volume is exact.** `volume_sol`, `volume_lamports` and `volume_token_atomic` on each candle are the sum of actual swap amounts within the bar.
 - **Trade counts are real.** `trade_count`, `buy_count`, `sell_count`, and `unique_traders` are direct counts. State-snapshot APIs can't produce these.
 - **No padding for silent intervals.** When a pool has no swaps during an interval, that interval has no bar. One exception: when every swap in an interval could not be valued in SOL, the bar carries the previous close with `trade_count` 0 (see [Stale prices](#stale-prices)).
 - **Bar boundaries are clean.** 1-minute bars start at `:00`. RPC drops or block-time jitter don't shift them.
@@ -470,8 +519,9 @@ Building from events instead of state changes a few things you can rely on:
   "high": 0.0000182,
   "low":  0.0000176,
   "close": 0.0000181,
-  "volume_sol": 12340000000,
-  "volume_token": 691234000000,
+  "volume_sol": 12.34,
+  "volume_lamports": 12340000000,
+  "volume_token_atomic": "691234000000",
   "trade_count": 47,
   "buy_count": 25,
   "sell_count": 22,
@@ -482,10 +532,11 @@ Building from events instead of state changes a few things you can rely on:
 `base_mint` is always wrapped SOL — prices are quoted in SOL.
 
 <Note>
-  Both `volume_sol` and `volume_token` are integers in **base units**, despite the names:
+  The volume fields carry their unit in the name:
 
-  - `volume_sol` is **lamports** — divide by `1e9` to get SOL (`12340000000` → `12.34 SOL`).
-  - `volume_token` is the token's base units — divide by `10 ** quote_decimals` for the human-readable amount.
+  - `volume_sol` is **whole SOL**, a float (`12.34`). Do not divide it by `1e9`.
+  - `volume_lamports` is the same volume in **lamports**, a u64 integer (`12340000000`).
+  - `volume_token_atomic` is the token's atomic (base) units, sent as a **decimal string** so a large sum stays exact — divide by `10 ** quote_decimals` for the human-readable amount.
 </Note>
 
 ## Prices on a candle
@@ -499,23 +550,24 @@ as stored — a bar is never re-derived at read time.
 A swap carries three numbers that look like a price. They mean different things,
 and only one of them is right for every venue and every date.
 
-### Start with `price_per_token`
+### Start with `price_sol`
 
-`price_per_token` is the price the trade actually executed at, computed from the
-trade's own two legs and nothing else — it is exactly `sol_amount / token_amount`.
+`price_sol` is the price the trade actually executed at, computed from the
+trade's own two legs and nothing else — it is exactly `sol_amount / (token_amount_atomic / 10 ** quote_decimals)`.
 Because it never touches pool reserves, nothing about how a venue reports its
 reserves can bias it, which is what makes it the one price field that is correct
 on all ten venues and across all of history.
 
-It arrives as **lamports per atomic token unit**. Scale it once to get SOL per
-whole token:
+It arrives as **SOL per whole token**, already decimals-adjusted, so use it as
+it is. REST, the WebSocket frames and the gRPC swap stream all carry it. It is
+`null` when no price can be stated: a swap with no SOL leg, a price of 0, or a
+token whose decimals are unknown (`quote_decimals` of `0` means unknown). You can
+also derive it from the two legs of the frame you already have:
 
 ```js
-const solPerToken = price_per_token * 10 ** (quote_decimals - base_decimals);
+const solPerToken =
+  sol_amount / (Number(token_amount_atomic) / 10 ** quote_decimals);
 ```
-
-The streaming feeds don't carry the field, but they carry both legs, so the same
-number is `sol_amount / token_amount` from the frame you already have.
 
 <Note>
 **`base_decimals` and `quote_decimals` are the reverse of the usual convention.**
@@ -572,11 +624,11 @@ It's `null`:
 - on `meteora_dbc` and `meteora_pools`;
 - on the six venues in the second row, for swaps from before that venue started computing it, and for swaps that couldn't be priced;
 - on trades made by pump.fun's own Mayhem program (`agent_trade = 2`), and on older zero-fee `pumpfun` trades by the same program from before `agent_trade` existed;
-- on **dust trades**, where the smaller leg (`sol_amount` or `token_amount`, in base units) is under **10,000**. At that size one unit of integer rounding moves the executed price by more than 1 bp, so any number would be rounding noise.
+- on **dust trades**, where the smaller leg (`sol_amount_lamports` or `token_amount_atomic`, in base units) is under **10,000**. At that size one unit of integer rounding moves the executed price by more than 1 bp, so any number would be rounding noise.
 
 In rare cases a stream frame carries `0` for a swap that REST serves as `null`: a swap on one of the six venues in the second row whose computed value landed on exactly `0`. Treat both as unknown.
 
-On `pumpswap` the comparison is corrected for the SOL a pump.fun-migrated pool holds outside the account the swap reports, so it does **not** inherit the understatement described for `pool_price`. The same correction is applied on REST and WebSocket, so the surfaces agree for a given swap, apart from the rare `0` above and one more documented limit: REST clamps `price_impact_bps` to the Int16 range (−32,768 to 32,767), while the WebSocket feed carries the full value, so beyond that range they differ by design. It measures impact relative to the pool, not slippage against an external reference — for that, compare `price_per_token` to a reference you control.
+On `pumpswap` the comparison is corrected for the SOL a pump.fun-migrated pool holds outside the account the swap reports, so it does **not** inherit the understatement described for `pool_price`. The same correction is applied on REST and WebSocket, so the surfaces agree for a given swap, apart from the rare `0` above and one more documented limit: REST clamps `price_impact_bps` to the Int16 range (−32,768 to 32,767), while the WebSocket feed carries the full value, so beyond that range they differ by design. It measures impact relative to the pool, not slippage against an external reference — for that, compare `price_sol` to a reference you control.
 
 ### For a price series, use candles
 
@@ -593,7 +645,7 @@ pool's off-vault SOL is accounted for. Most of those moves are small; the larges
 single one in that window was **135×**, on a pool drained to near-zero SOL, where
 the fixed shortfall dominates whatever is left.
 
-When you need a price you can act on, derive it from `price_per_token` over the
+When you need a price you can act on, derive it from `price_sol` over the
 swaps in the window rather than reading the bar close.
 ## Stale prices
 
@@ -1161,23 +1213,24 @@ outside the index. Pump.fun is SOL-native, so all of its trades are captured.
 A swap carries three numbers that look like a price. They mean different things,
 and only one of them is right for every venue and every date.
 
-### Start with `price_per_token`
+### Start with `price_sol`
 
-`price_per_token` is the price the trade actually executed at, computed from the
-trade's own two legs and nothing else — it is exactly `sol_amount / token_amount`.
+`price_sol` is the price the trade actually executed at, computed from the
+trade's own two legs and nothing else — it is exactly `sol_amount / (token_amount_atomic / 10 ** quote_decimals)`.
 Because it never touches pool reserves, nothing about how a venue reports its
 reserves can bias it, which is what makes it the one price field that is correct
 on all ten venues and across all of history.
 
-It arrives as **lamports per atomic token unit**. Scale it once to get SOL per
-whole token:
+It arrives as **SOL per whole token**, already decimals-adjusted, so use it as
+it is. REST, the WebSocket frames and the gRPC swap stream all carry it. It is
+`null` when no price can be stated: a swap with no SOL leg, a price of 0, or a
+token whose decimals are unknown (`quote_decimals` of `0` means unknown). You can
+also derive it from the two legs of the frame you already have:
 
 ```js
-const solPerToken = price_per_token * 10 ** (quote_decimals - base_decimals);
+const solPerToken =
+  sol_amount / (Number(token_amount_atomic) / 10 ** quote_decimals);
 ```
-
-The streaming feeds don't carry the field, but they carry both legs, so the same
-number is `sol_amount / token_amount` from the frame you already have.
 
 <Note>
 **`base_decimals` and `quote_decimals` are the reverse of the usual convention.**
@@ -1234,11 +1287,11 @@ It's `null`:
 - on `meteora_dbc` and `meteora_pools`;
 - on the six venues in the second row, for swaps from before that venue started computing it, and for swaps that couldn't be priced;
 - on trades made by pump.fun's own Mayhem program (`agent_trade = 2`), and on older zero-fee `pumpfun` trades by the same program from before `agent_trade` existed;
-- on **dust trades**, where the smaller leg (`sol_amount` or `token_amount`, in base units) is under **10,000**. At that size one unit of integer rounding moves the executed price by more than 1 bp, so any number would be rounding noise.
+- on **dust trades**, where the smaller leg (`sol_amount_lamports` or `token_amount_atomic`, in base units) is under **10,000**. At that size one unit of integer rounding moves the executed price by more than 1 bp, so any number would be rounding noise.
 
 In rare cases a stream frame carries `0` for a swap that REST serves as `null`: a swap on one of the six venues in the second row whose computed value landed on exactly `0`. Treat both as unknown.
 
-On `pumpswap` the comparison is corrected for the SOL a pump.fun-migrated pool holds outside the account the swap reports, so it does **not** inherit the understatement described for `pool_price`. The same correction is applied on REST and WebSocket, so the surfaces agree for a given swap, apart from the rare `0` above and one more documented limit: REST clamps `price_impact_bps` to the Int16 range (−32,768 to 32,767), while the WebSocket feed carries the full value, so beyond that range they differ by design. It measures impact relative to the pool, not slippage against an external reference — for that, compare `price_per_token` to a reference you control.
+On `pumpswap` the comparison is corrected for the SOL a pump.fun-migrated pool holds outside the account the swap reports, so it does **not** inherit the understatement described for `pool_price`. The same correction is applied on REST and WebSocket, so the surfaces agree for a given swap, apart from the rare `0` above and one more documented limit: REST clamps `price_impact_bps` to the Int16 range (−32,768 to 32,767), while the WebSocket feed carries the full value, so beyond that range they differ by design. It measures impact relative to the pool, not slippage against an external reference — for that, compare `price_sol` to a reference you control.
 
 ### For a price series, use candles
 
@@ -1255,7 +1308,7 @@ pool's off-vault SOL is accounted for. Most of those moves are small; the larges
 single one in that window was **135×**, on a pool drained to near-zero SOL, where
 the fixed shortfall dominates whatever is left.
 
-When you need a price you can act on, derive it from `price_per_token` over the
+When you need a price you can act on, derive it from `price_sol` over the
 swaps in the window rather than reading the bar close.
 #### <sup>1</sup> How far `pool_price` sits from the executed price
 
@@ -1279,7 +1332,7 @@ pool and grows without bound as the pool drains.
 Those three now report a pool price rather than the ratio — see footnote 3 for
 the dates — so this gap applies to rows before them. `pool_price` still differs
 by venue and by date, so for a price that is the same everywhere use
-`price_per_token` scaled by `10^(quote_decimals − base_decimals)`, which comes
+`price_sol` (already SOL per whole token), which comes
 from the trade itself and is correct on every venue and for all history.
 
 #### <sup>2</sup> PumpSwap pools migrated from pump.fun
@@ -1292,7 +1345,7 @@ holding a few hundred SOL, and it grows as the pool drains: on a live row from a
 pool reporting **0.56 SOL** of reserve, `pool_price` sat **32.6× below** the price
 the same trade filled at — exactly the factor the formula predicts. Pools that
 graduated before that date, and manually-created PumpSwap pools, carry no such
-offset. `price_per_token` is unaffected either way.
+offset. `price_sol` is unaffected either way.
 
 #### <sup>3</sup> Vault-ratio venues and TVL-like reserves
 
@@ -1323,11 +1376,11 @@ means no price yet.
 #### <sup>4</sup> Meteora Dynamic AMM (Pools)
 
 On `meteora_pools`, liquidity sits in dynamic vaults shared across many pools, so
-no per-pool reserve is derivable from a swap: `real_sol_reserves` and
-`real_token_reserves` come back **`0`**, not absent. `pool_price` is populated,
+no per-pool reserve is derivable from a swap: `real_sol_reserves`, `real_sol_reserves_lamports` and
+`real_token_reserves_atomic` come back **`0`**, not absent. `pool_price` is populated,
 but on this venue it is not a pool ratio at all — it is that swap's own executed
 price, decimals-adjusted, so it equals
-`price_per_token × 10^(quote_decimals − base_decimals)` exactly. Add/remove-liquidity
+`price_sol` exactly. Add/remove-liquidity
 events for this venue aren't published yet.
 
 ## Endpoints affected
@@ -1545,9 +1598,13 @@ All filters are optional and combine as AND. Set to `null` or omit to disable.
 | `tokens` | `string[]` | Filter by token mint. |
 | `traders` | `string[]` | Filter by trader wallet. |
 | `dexes` | `string[]` | Values: `pumpfun`, `pumpswap`, `raydium_amm`, `raydium_clmm`, `raydium_cpmm`, `orca`, `meteora_damm_v2`, `meteora_dbc`, `meteora_dlmm`, `meteora_pools`. |
-| `min_sol` | `number` (lamports) | Minimum SOL amount. 1 SOL = 1,000,000,000 lamports. |
-| `max_sol` | `number` (lamports) | Maximum SOL amount. |
+| `min_sol` | `number` (whole SOL) | Minimum swap size in SOL, a decimal (`0.5` is half a SOL). A value of 1,000,000 or more is refused (see below): it is lamports sent to the old lamports-valued `min_sol`. |
+| `max_sol` | `number` (whole SOL) | Maximum swap size in SOL, a decimal. Same refusal rule. |
+| `min_lamports` | `number` (lamports) | Minimum swap size in lamports, a u64 integer. 1 SOL = 1,000,000,000 lamports. Send this **or** `min_sol`, not two that disagree. |
+| `max_lamports` | `number` (lamports) | Maximum swap size in lamports, a u64 integer. Send this **or** `max_sol`. |
 | `is_buy` | `boolean` | `true` for buys only, `false` for sells only. |
+
+**A refused filter closes the connection.** A filter the server refuses (a lamports value sent in `min_sol` or `max_sol`, a `*_sol` and `*_lamports` pair that disagree, or a malformed value) gets an `INVALID_MESSAGE` frame, the firehose is cancelled, and the connection closes with code `1008`. The close reason names `min_lamports`. Fix the filter and reconnect.
 
 ## Wire format gotchas
 
@@ -1566,24 +1623,28 @@ A `swap` frame looks like this (captured live from `meteora_damm_v2` — the val
   "pool_address": "DT75gs9fygQxi2Aq2ST1jz9C6FTNcbBjpgSpdDpMDdLX",
   "amount_in": 350832255298,
   "amount_out": 729873626,
-  "sol_amount": 729873626,
-  "token_amount": 350832255298,
+  "sol_amount": 0.729873626,
+  "sol_amount_lamports": 729873626,
+  "token_amount_atomic": "350832255298",
   "virtual_sol_reserves": null,
-  "virtual_token_reserves": null,
-  "real_sol_reserves": 91985332910,
-  "real_token_reserves": 44561454812398,
+  "virtual_sol_reserves_lamports": null,
+  "virtual_token_reserves_atomic": null,
+  "real_sol_reserves": 91.98533291,
+  "real_sol_reserves_lamports": 91985332910,
+  "real_token_reserves_atomic": "44561454812398",
   "lp_fee_bps": 1,
   "protocol_fee_bps": 0,
-  "fee": null,
-  "creator_fee": null,
+  "fee_lamports": null,
+  "creator_fee_lamports": null,
   "creator_fee_bps": 0,
   "price_impact_bps": null,
   "base_decimals": 9,
   "quote_decimals": 6,
+  "price_sol": 2.0804062767262917e-6,
   "pool_price": 2.0642354092175554e-6,
   "transfer_fee_in": 0,
   "transfer_fee_out": 0,
-  "cashback": null,
+  "cashback_lamports": null,
   "cashback_bps": 0,
   "maker_tags": []
 }
@@ -1594,35 +1655,36 @@ A few things worth flagging:
 - **`swap_type`** is the string `"buy"` or `"sell"` (lowercase). Not `is_buy`. (`is_buy` is only a *filter* key, not a field on the event.) The REST `/swaps*` endpoints use `is_buy` (bool) instead — these two surfaces are intentionally different.
 - **`dex` is the string name** here. On the REST `/swaps*` endpoints `dex` is an integer ID. Same enum, different encoding.
 - **`timestamp` is epoch seconds.** On REST `/swaps*` it's epoch milliseconds; on REST candles it's ISO 8601.
-- **There is no `price` field.** The price the trade filled at is the trade's own two legs: `price = (sol_amount / token_amount) * 10 ** (quote_decimals - base_decimals)`, in SOL per whole token. That is the same number REST returns as `price_per_token`, and it is correct on every venue. `pool_price` is the pool's **reported reserve ratio** — not a mid, and not a quote you can trade against; read *Which price field should I use?* below before using it.
-- **Amounts are integers in base units.** `sol_amount` is in **lamports** (1 SOL = 1e9). `token_amount` is in token base units; divide by `10 ** quote_decimals` to get the human-readable amount.
+- **`price_sol` is the executed price.** It is the price the trade filled at, in **SOL per whole token** and already decimal-adjusted: `sol_amount / (token_amount_atomic / 10 ** quote_decimals)`. It is the same number REST returns as `price_sol`, and it is correct on every venue. It is `null` when no price can be stated: a swap with no SOL leg, a price of 0, or a token whose decimals are unknown (`quote_decimals` of `0` means unknown). `pool_price` is the pool's **reported reserve ratio** — not a mid, and not a quote you can trade against; read *Which price field should I use?* below before using it.
+- **The unit is in the field name.** A name with `sol` and no `lamports` (`sol_amount`, `virtual_sol_reserves`, `real_sol_reserves`) is a float in **whole SOL**: do not divide it by 1e9. `*_lamports` fields (`sol_amount_lamports`, `fee_lamports`, …) are u64 integers in **lamports** (1 SOL = 1e9), the same amount as the matching `*_sol` field. `*_atomic` fields (`token_amount_atomic`, `virtual_token_reserves_atomic`, `real_token_reserves_atomic`) are the token's atomic units, sent as **decimal strings** because a u64 can exceed 2^53; parse them with `BigInt` or a decimal type, and divide by `10 ** quote_decimals` for the human-readable amount. A SOL-valued field with no SOL value (a swap with no SOL leg) is `null`, never `0`. The old `token_amount`, `virtual_token_reserves`, `real_token_reserves`, `fee`, `creator_fee`, `cashback` and `price_per_token` names are gone.
 - **`pool_address`** is what we elsewhere call `pair_address` — same concept (the on-chain pool/LP account). The swaps stream keys it as `pool_address`; REST and the [OHLCV WebSocket](/streaming/ohlcv) key the *same* account as `pair_address`.
 - **`maker_tags`** carries the wallet classification of the trader at swap time (`sniper`, `insider`, `whale`, …). Useful for live alerting on smart-money buys.
-- **No `price_semantics` field.** REST responses carry a `price_semantics` label describing how the price fields are derived; streaming frames do not. The derivations are the same — `pool_price` is a pool price on some venues and dates and a vault ratio on others, not a tradeable quote, `price_impact_bps` is corrected, `price_per_token` is the executed price — see [Coverage](/concepts/coverage).
-- **Nullable fields.** `virtual_*_reserves` are non-null only on pump.fun. `fee` is `null` where it is not known to be correct, and `creator_fee` where it is unknown: the same swaps REST returns `null` for. **`null` means unknown, not zero.** `price_impact_bps` and `cashback` come back null on protocols that don't report them. `price_impact_bps` is `null` wherever no impact was computed, the same swaps REST returns `null` for; see below.
+- **No `price_semantics` field.** REST responses carry a `price_semantics` label describing how the price fields are derived; streaming frames do not. The derivations are the same — `pool_price` is a pool price on some venues and dates and a vault ratio on others, not a tradeable quote, `price_impact_bps` is corrected, `price_sol` is the executed price — see [Coverage](/concepts/coverage).
+- **Nullable fields.** `virtual_sol_reserves`, `virtual_sol_reserves_lamports` and `virtual_token_reserves_atomic` are non-null only on pump.fun. `fee_lamports` is `null` where it is not known to be correct, and `creator_fee_lamports` where it is unknown: the same swaps REST returns `null` for. **`null` means unknown, not zero.** `price_impact_bps` and `cashback_lamports` come back null on protocols that don't report them. `price_impact_bps` is `null` wherever no impact was computed, the same swaps REST returns `null` for; see below.
 
 ## Which price field should I use?
 
 A swap carries three numbers that look like a price. They mean different things,
 and only one of them is right for every venue and every date.
 
-### Start with `price_per_token`
+### Start with `price_sol`
 
-`price_per_token` is the price the trade actually executed at, computed from the
-trade's own two legs and nothing else — it is exactly `sol_amount / token_amount`.
+`price_sol` is the price the trade actually executed at, computed from the
+trade's own two legs and nothing else — it is exactly `sol_amount / (token_amount_atomic / 10 ** quote_decimals)`.
 Because it never touches pool reserves, nothing about how a venue reports its
 reserves can bias it, which is what makes it the one price field that is correct
 on all ten venues and across all of history.
 
-It arrives as **lamports per atomic token unit**. Scale it once to get SOL per
-whole token:
+It arrives as **SOL per whole token**, already decimals-adjusted, so use it as
+it is. REST, the WebSocket frames and the gRPC swap stream all carry it. It is
+`null` when no price can be stated: a swap with no SOL leg, a price of 0, or a
+token whose decimals are unknown (`quote_decimals` of `0` means unknown). You can
+also derive it from the two legs of the frame you already have:
 
 ```js
-const solPerToken = price_per_token * 10 ** (quote_decimals - base_decimals);
+const solPerToken =
+  sol_amount / (Number(token_amount_atomic) / 10 ** quote_decimals);
 ```
-
-The streaming feeds don't carry the field, but they carry both legs, so the same
-number is `sol_amount / token_amount` from the frame you already have.
 
 <Note>
 **`base_decimals` and `quote_decimals` are the reverse of the usual convention.**
@@ -1679,11 +1741,11 @@ It's `null`:
 - on `meteora_dbc` and `meteora_pools`;
 - on the six venues in the second row, for swaps from before that venue started computing it, and for swaps that couldn't be priced;
 - on trades made by pump.fun's own Mayhem program (`agent_trade = 2`), and on older zero-fee `pumpfun` trades by the same program from before `agent_trade` existed;
-- on **dust trades**, where the smaller leg (`sol_amount` or `token_amount`, in base units) is under **10,000**. At that size one unit of integer rounding moves the executed price by more than 1 bp, so any number would be rounding noise.
+- on **dust trades**, where the smaller leg (`sol_amount_lamports` or `token_amount_atomic`, in base units) is under **10,000**. At that size one unit of integer rounding moves the executed price by more than 1 bp, so any number would be rounding noise.
 
 In rare cases a stream frame carries `0` for a swap that REST serves as `null`: a swap on one of the six venues in the second row whose computed value landed on exactly `0`. Treat both as unknown.
 
-On `pumpswap` the comparison is corrected for the SOL a pump.fun-migrated pool holds outside the account the swap reports, so it does **not** inherit the understatement described for `pool_price`. The same correction is applied on REST and WebSocket, so the surfaces agree for a given swap, apart from the rare `0` above and one more documented limit: REST clamps `price_impact_bps` to the Int16 range (−32,768 to 32,767), while the WebSocket feed carries the full value, so beyond that range they differ by design. It measures impact relative to the pool, not slippage against an external reference — for that, compare `price_per_token` to a reference you control.
+On `pumpswap` the comparison is corrected for the SOL a pump.fun-migrated pool holds outside the account the swap reports, so it does **not** inherit the understatement described for `pool_price`. The same correction is applied on REST and WebSocket, so the surfaces agree for a given swap, apart from the rare `0` above and one more documented limit: REST clamps `price_impact_bps` to the Int16 range (−32,768 to 32,767), while the WebSocket feed carries the full value, so beyond that range they differ by design. It measures impact relative to the pool, not slippage against an external reference — for that, compare `price_sol` to a reference you control.
 
 ### For a price series, use candles
 
@@ -1700,7 +1762,7 @@ pool's off-vault SOL is accounted for. Most of those moves are small; the larges
 single one in that window was **135×**, on a pool drained to near-zero SOL, where
 the fixed shortfall dominates whatever is left.
 
-When you need a price you can act on, derive it from `price_per_token` over the
+When you need a price you can act on, derive it from `price_sol` over the
 swaps in the window rather than reading the bar close.
 ## Pool events (LP add/remove + burns)
 
@@ -1796,7 +1858,8 @@ A burn carries a **different** field set. There is **no `pool_address`** and **n
   "pool_address": "DT7…",
   "token_mint": "8Zi…",
   "dex": 2,
-  "lp_sol_pulled": 4200000000,
+  "lp_sol_pulled": 4.2,
+  "lp_sol_pulled_lamports": 4200000000,
   "drained_pct": 0.97,
   "classification": "RUGGED",
   "reason": "lp_withdraw"
@@ -1811,14 +1874,15 @@ A burn carries a **different** field set. There is **no `pool_address`** and **n
 | `pool_address` | `string` | On-chain pool / LP account. |
 | `token_mint` | `string` | Token mint. |
 | `dex` | `int` (Enum8) | The venue the drain happened on — any non-`pumpfun` AMM/CLMM (e.g. `2`=PumpSwap, `3`=RaydiumAmm, `4`=RaydiumClmm, `5`=RaydiumCpmm, `6`=Orca, `7`=MeteoraDammV2, `9`=MeteoraDlmm). |
-| `lp_sol_pulled` | `u64` | SOL liquidity removed, in **lamports**. Divide by `1e9` for SOL. |
+| `lp_sol_pulled` | `f64` | SOL liquidity removed, in **whole SOL**. Do not divide by `1e9`. |
+| `lp_sol_pulled_lamports` | `u64` | The same amount in **lamports** (`lp_sol_pulled` times `1e9`). |
 | `drained_pct` | `f32` (0..1) | Fraction of pool liquidity removed. |
 | `classification` | `string` | `"RUGGED"` when >95% of liquidity was removed; `"LIQUIDITY_DRAINING"` when 50–95%. |
 | `reason` | `string` | `"lp_withdraw"` or `"lp_burn"` — which action triggered the classification. |
 
 ### Filter scope for pool events
 
-In filter-mode, **only `tokens` and `pools` apply to pool events.** The `dexes`, `min_sol`, `max_sol`, `traders`, `is_buy`, and `wallet_tags` filters are **swap-only** and have no effect on pool-event delivery. A default (empty) subscription delivers the **full pool-event firehose immediately** on connect — you don't have to subscribe to start receiving them.
+In filter-mode, **only `tokens` and `pools` apply to pool events.** The `dexes`, `min_sol`, `max_sol`, `min_lamports`, `max_lamports`, `traders`, `is_buy`, and `wallet_tags` filters are **swap-only** and have no effect on pool-event delivery. A default (empty) subscription delivers the **full pool-event firehose immediately** on connect — you don't have to subscribe to start receiving them.
 
 ### Room-mode delivers the same events with a different shape
 
@@ -1857,9 +1921,9 @@ Unless noted, every room delivers the **room-mode wrapper** — `{ "type": "mess
 | Latest mints | `latest` | New-mint discovery — one `data` per `mints.observed` event as a token is first seen. |
 | Graduating | `graduating` | Tokens crossing the bonding-curve completion threshold (the `mints.completing` lifecycle event). |
 | Graduated | `graduated` | Tokens that migrated to a tradeable AMM pool (the `mints.graduated` lifecycle event). |
-| Rugs (global) | `rugs` | Every `rug_detected` across all venues — the **full `RugRecord`** (`classification`, `drained_pct`, `lp_sol_pulled` in **lamports**, `dex`, plus `reason`). See below. |
+| Rugs (global) | `rugs` | Every `rug_detected` across all venues — the **full `RugRecord`** (`classification`, `drained_pct`, `lp_sol_pulled` in whole SOL, `lp_sol_pulled_lamports` in lamports, `dex`, plus `reason`). See below. |
 | Token safety | `safety:{mint}` | The mint's full actor/safety snapshot (holder/sniper/insider/bundler counts, top-holder %, dev-held %, …), re-pushed when it is recomputed (about every 15 minutes, up to 1 hour for tokens with 10,000 or more holders). |
-| Price bars | `price:{addr}:{tf}` | Live OHLCV bar updates for `addr` (a **mint OR pool**) at timeframe `tf`. `tf` ∈ `1s 30s 1m 5m 15m 1h 4h 1d`. A mint-keyed room interleaves the mint's pairs (each frame carries `pair_address`). |
+| Price bars | `price:{addr}:{tf}` | Live OHLCV bar updates for `addr` (a **mint OR pool**) at timeframe `tf`. `tf` ∈ `1s 30s 1m 5m 15m 1h 4h 1d`. A mint-keyed room interleaves the mint's pairs (each frame carries `pair_address`). Each frame carries `volume_sol` (whole SOL), `volume_lamports` and `volume_token_atomic` (a string), as on the [OHLCV WebSocket](/streaming/ohlcv). |
 | Wallet trades | `wallet:{wallet}` | Every `swap` where `wallet` is the trader (a live per-wallet trade tape). |
 | Transaction (token) | `transaction:{mint}` | Interleaved `swap` + `lp_deposit`/`lp_withdraw`/`token_burn` + `rug_detected` for one mint (all pools). |
 | Transaction (pool) | `transaction:{mint}:{pool}` | Same as above, scoped to a single `pool`. |
@@ -1897,7 +1961,8 @@ The `rugs` room fans out the **full `RugRecord`** for every `rug_detected` — t
     "dex": 7,
     "classification": "RUGGED",
     "drained_pct": 0.97,
-    "lp_sol_pulled": 4200000000,
+    "lp_sol_pulled": 4.2,
+    "lp_sol_pulled_lamports": 4200000000,
     "reason": "lp_withdraw"
   }
 }
@@ -1965,7 +2030,7 @@ safe.
 To fill gaps in history, the same events are queryable over REST and MCP:
 
 - REST: [`GET /pool-events?token=<mint>&limit=N&before=<ts_ms>`](/api-reference) — paginated LP/burn history (cursor is epoch **ms**).
-- REST: `GET /rugs` (under **Rugs** in the [API reference](/api-reference)) — recent `rug_detected` events across all venues (7-day window, paged; requires an API key). `drained_pct` is a **0..1** fraction and `lp_sol_pulled` is **already in SOL** — but `reason` is **WS-only** (use the [`rugs` room](#the-global-rugs-room) for it).
+- REST: `GET /rugs` (under **Rugs** in the [API reference](/api-reference)) — recent `rug_detected` events across all venues (7-day window, paged; requires an API key). `drained_pct` is a **0..1** fraction and `lp_sol_pulled` is **already in whole SOL** (the WebSocket frames carry the same `lp_sol_pulled` in whole SOL, plus `lp_sol_pulled_lamports`) — but `reason` is **WS-only** (use the [`rugs` room](#the-global-rugs-room) for it).
 - REST: `GET /tokens/{mint}/rugs` — rug history for a single mint.
 - MCP: the `list_pool_events` tool wraps the same pool-events endpoint.
 
@@ -2004,11 +2069,11 @@ function connect() {
         console.log('subscribed:', msg.message);
         break;
       case 'swap': {
-        const sol = msg.sol_amount / 1e9;
-        const tok = msg.token_amount / Math.pow(10, msg.quote_decimals ?? 6);
-        const price = sol / tok;
+        const sol = msg.sol_amount; // whole SOL: do not divide by 1e9
+        const tok = Number(msg.token_amount_atomic) / Math.pow(10, msg.quote_decimals ?? 6);
+        const price = msg.price_sol; // SOL per whole token; null when it cannot be stated
         console.log(
-          `${msg.swap_type.toUpperCase()} ${tok.toFixed(2)} @ ${price.toExponential(3)} SOL ` +
+          `${msg.swap_type.toUpperCase()} ${tok.toFixed(2)} @ ${price?.toExponential(3) ?? 'n/a'} SOL ` +
           `(${msg.dex}, sig ${msg.signature.slice(0, 8)}…)`
         );
         break;
@@ -2181,8 +2246,9 @@ The replace is **atomic**: if the new set would exceed the [per-connection subje
   "high":  7.613724e-7,
   "low":   7.553982e-7,
   "close": 7.613724e-7,
-  "volume_sol":   2058053069,
-  "volume_token": 2713479778451,
+  "volume_sol":          2.058053069,
+  "volume_lamports":     2058053069,
+  "volume_token_atomic": "2713479778451",
   "trade_count":   5,
   "buy_count":     5,
   "sell_count":    0,
@@ -2196,8 +2262,9 @@ The replace is **atomic**: if the new set would exceed the [per-connection subje
 | `pair_address` | The on-chain pool/LP account. **Note the naming:** OHLCV frames key the pool as `pair_address`, but [swaps WebSocket](/streaming/websocket) frames key the *same* on-chain pool as `pool_address`. Same account, different field name across the two streams. |
 | `timestamp` | Bar **open** time, ISO 8601. The bar covers `[timestamp, timestamp + timeframe)`. |
 | `is_closed` | `false` for interim mid-bar pushes; `true` once the bar has closed. A closed bar may be sent **again** with `is_closed: true` and corrected values when trades land after it first closed, usually within about 2–3 seconds and occasionally after the next bar's close. The 2–3 s is typical for `1s` and `1m` bars; a trade that is delivered late can correct a longer bar later (seen at 32 s on `5m` and `15m` bars). The stream sends corrections for a bar for at most **10 minutes** after it closes, and none after that. Keep the **last** `is_closed: true` frame per `(pair_address, timeframe, timestamp)`: that is the bar [`/api/v1/candles`](/api-reference) serves, unless the window was repaired later (repairs are not sent on the stream; see below). |
-| `volume_sol` | **Lamports**, despite the name. Divide by `1e9` for SOL. |
-| `volume_token` | Token base units. Divide by `10 ** quote_decimals` for human-readable. |
+| `volume_sol` | Volume in **whole SOL**, a float. Do not divide by `1e9`. `null` on a bar priced in the pool's quote token. |
+| `volume_lamports` | The same volume in **lamports**, a u64 integer (`volume_sol` times `1e9`). `null` on a bar priced in the pool's quote token. |
+| `volume_token_atomic` | Volume in the token's atomic units, sent as a **decimal string** so a large sum stays exact. Divide by `10 ** quote_decimals` for human-readable. The old `volume_token` is removed. |
 | `unique_traders` | Distinct wallets that traded in this bar so far. Grows monotonically across mid-bar frames. |
 
 ## Limits and errors
@@ -2249,7 +2316,7 @@ function connect() {
     const f = JSON.parse(raw.toString());
     if (f.type !== 'ohlcv') return; // skip hello + subscribe ack + errors
     const tag = f.is_closed ? 'CLOSED' : 'open  ';
-    const volSol = f.volume_sol / 1e9;
+    const volSol = f.volume_sol; // whole SOL: do not divide by 1e9
     console.log(
       `${tag} ${f.timeframe}@${f.timestamp}  o=${f.open.toExponential(3)} c=${f.close.toExponential(3)} ` +
       `vol=${volSol.toFixed(3)} SOL (${f.trade_count} trades)`,
@@ -2394,7 +2461,7 @@ enum ProtocolType {
 }
 ```
 
-`price`, `token_balance`, and `sol_balance` are already decimal-adjusted doubles (not raw lamports/atomic units). `liquidity` and `creator` are protocol-specific and absent on some venues.
+`price`, `token_balance`, and `sol_balance` are already decimal-adjusted doubles (not raw lamports/atomic units). `price` is SOL per whole token (the pool's `pool_price`, otherwise the executed price, decimal-adjusted). A swap with no stateable price (a zero token amount, or unknown token decimals) is skipped: it is never sent as a raw lamports-per-atom ratio. `liquidity` and `creator` are protocol-specific and absent on some venues.
 
 ## Complete TypeScript client
 
@@ -2487,7 +2554,7 @@ import { credentials, Metadata } from "@grpc/grpc-js";
 // ... (see the full example at https://github.com/DexploitV1/Dexploit-Examples/tree/main/grpc/typescript/swaps-stream)
 
 const stream = client.StreamLive(
-  { filter: { dexes: ["pumpfun"], minSol: "1000000" } },
+  { filter: { dexes: ["pumpfun"], minLamports: "1000000" } },
   metadata,
 );
 stream.on("data", (swap) => console.log(swap));
@@ -2497,6 +2564,20 @@ stream.on("data", (swap) => console.log(swap));
 
 **Reserved for v1.1.** Currently returns `UNIMPLEMENTED`. Will replay history from a Solana slot cursor + transition to live.
 
+## Amount fields
+
+A `UnifiedSwap` carries its amounts with the unit in the field name:
+
+| Field | Type | Notes |
+|---|---|---|
+| `sol_amount` (24) | `optional double` | Swap size in **whole SOL**. Unset when the swap has no SOL leg. |
+| `sol_amount_lamports` (21) | `optional uint64` | The same amount in lamports. |
+| `token_amount_atomic` (22) | `uint64` | Token amount in atomic units. |
+| `price_sol` (23) | `optional double` | Executed price, SOL per **whole token** (decimal-adjusted). Unset when no price can be stated. |
+| `amount_in` / `amount_out` (9, 10), `quote_amount` (17) | `uint64` | Unchanged: raw amounts of the side the trader sold and received. |
+
+The old `token_amount` and `price_per_token` fields (and their field numbers 11, 12 and 13) are removed and reserved. Regenerate your client from the new proto.
+
 ## Filter shape
 
 | Field | Type | Notes |
@@ -2505,11 +2586,14 @@ stream.on("data", (swap) => console.log(swap));
 | `traders` | `repeated string` | Wallet addresses. |
 | `pools` | `repeated string` | Pool/curve addresses. |
 | `dexes` | `repeated string` | `"pumpfun"|"pumpswap"|"raydium_clmm"|...` |
-| `min_sol` / `max_sol` | `optional uint64` | Lamports. |
-| `min_token_amount` / `max_token_amount` | `optional uint64` | Raw token units. |
+| `min_lamports` / `max_lamports` | `optional uint64` | Lamports (field numbers 12 and 13). |
+| `min_sol` / `max_sol` | `optional double` | Whole SOL (field numbers 14 and 15). A value of 1,000,000 or more is refused: it is lamports. |
+| `min_token_amount` / `max_token_amount` | `optional uint64` | Raw token units (legacy). |
 | `is_buy` | `optional bool` | `true` = buys only; `false` = sells only. |
 | `signature` | `optional string` | Exact-match (debugging). |
 | `wallet_tags` | `repeated string` | **Pro+ only**: `"smart_money"|"sniper"|"whale"|"insider"`. On lower tiers this filter is silently ignored (see below). |
+
+The old lamports-valued `min_sol` / `max_sol` (field numbers 5 and 6) are removed and reserved. A client built from the old proto that still sets them has **no size filter**: the server ignores those fields. Regenerate from the new proto and set `min_lamports` or `min_sol`.
 
 ## Tier caps
 
@@ -2633,7 +2717,7 @@ Each card below points at a folder of [DexploitV1/Dexploit-Examples](https://git
     Subscribe to every swap with no filter — useful for indexers and full-firehose pipelines.
   </Card>
   <Card title="Whale-trade alerter (WebSocket)" icon="dollar-sign" href="https://github.com/DexploitV1/Dexploit-Examples/tree/main/websockets/typescript/swaps-whale-feed">
-    Filter on `min_sol` to surface large trades only.
+    Filter on `min_sol` (whole SOL) or `min_lamports` to surface large trades only.
   </Card>
   <Card title="Stream by token (WebSocket)" icon="coins" href="https://github.com/DexploitV1/Dexploit-Examples/tree/main/websockets/typescript/swaps-filter-by-token">
     Watch every pool of a specific token across DEXs.
@@ -2677,7 +2761,7 @@ X-API-Key: ohlcv_live_sk_<your_key>
 | `protocols` | none | `[String!]!` |
 | `swaps`, `swap`, `swapsBySignature`, `trader`, `token`, `globalStats`, `whaleSwaps`, `swapsRange`, `traderSwaps`, `tokenSwaps`, `health` | the filters of the matching REST routes ([`/swaps`](/api-reference), [`/swaps/range`](/api-reference), `/stats/trader`, and so on); introspect the schema for the exact arguments | the REST route's fields, in camelCase |
 
-A `GqlCandle` has `timestamp`, `pairAddress`, `tokenAddress`, `baseMint`, `timeframe`, `open`, `high`, `low`, `close`, `volumeSol`, `volumeToken`, `tradeCount`, `buyCount`, `sellCount`, `uniqueTraders`, `stale` and `pricedAt`: the fields of [`GET /api/v1/candles`](/api-reference), with the same values and units, in GraphQL's camelCase (`volumeSol` is REST's `volume_sol`).
+A `GqlCandle` has `timestamp`, `pairAddress`, `tokenAddress`, `baseMint`, `timeframe`, `open`, `high`, `low`, `close`, `volumeSol`, `volumeLamports`, `volumeTokenAtomic`, `tradeCount`, `buyCount`, `sellCount`, `uniqueTraders`, `stale` and `pricedAt`: the fields of [`GET /api/v1/candles`](/api-reference), with the same values and units, in GraphQL's camelCase. The volume fields are `volumeSol` (`Float`, whole SOL: do not divide by 1e9; `volume_sol` in REST), `volumeLamports` (`Lamports`, a u64 as a JSON number; `volume_lamports`) and `volumeTokenAtomic` (`String`, the token's atomic units as a decimal string; `volume_token_atomic`). `volumeSol` and `volumeLamports` are `null` on a candle priced in the pool's quote token. The old `volumeToken` field is removed.
 
 `stale` and `pricedAt` describe the pool's price, the same on every candle of the answer: `stale` is `true` when the pool's last priced trade is more than 600 seconds old, or there is none in the last hour, and `pricedAt` is that trade's time (RFC 3339, `null` if none in the last hour). Both are `null` when you pass `end`. See [Stale prices](/concepts/swap-event-ohlcv#stale-prices).
 
@@ -2685,7 +2769,24 @@ A request reads at most about **10,000 candles in total**. That's the sum of `li
 
 Swaps rows share that ceiling at a higher price: a request may ask for at most **1,500 swaps rows in total** (the sum of `limit` over every swaps list field, aliases included), and each of `trader`, `token`, `swap`, `swapsBySignature` and `globalStats` counts as a fixed 25 of the same budget. The REST limits apply as they do there (for example `swapsRange` windows and the 1,000-row page).
 
-`whaleSwaps` returns the largest swaps by SOL value. Pass `sinceMs` (Unix milliseconds, the REST `since_ms`) to set the start, or `sinceMs: 0` for the all-time size ranking. On a free key a `sinceMs` older than the history window, and `0`, are refused with `HISTORY_WINDOW_EXCEEDED`, as on REST. `minSol` is in lamports (the default is 10 SOL, `10000000000`).
+`whaleSwaps` returns the largest swaps by SOL value. Pass `sinceMs` (Unix milliseconds, the REST `since_ms`) to set the start, or `sinceMs: 0` for the all-time size ranking. On a free key a `sinceMs` older than the history window, and `0`, are refused with `HISTORY_WINDOW_EXCEEDED`, as on REST. The size threshold is `minSol` (`Float`, whole SOL, default `10`) or `minLamports` (`Lamports`).
+
+### Swaps: units, filters and paging
+
+The swap amounts carry their unit in the name. `Lamports` is a u64 sent as a JSON number; a name ending `Atomic` is a `String` (a u64 can exceed 2^53); a name with `Sol` and no `Lamports` is a `Float` of whole SOL.
+
+| In `Swap` | Type | Meaning |
+| --- | --- | --- |
+| `solAmount`, `solAmountLamports` | `Float`, `Lamports` | Swap size in whole SOL and in lamports. `null` when the swap has no SOL leg. |
+| `tokenAmountAtomic`, `tokenAmountFormatted` | `String!`, `Float` | Token amount in atomic units, and in whole tokens. |
+| `virtualSolReserves`, `realSolReserves` (and `...Lamports`) | `Float`, `Lamports` | SOL reserves in whole SOL and in lamports. |
+| `virtualTokenReservesAtomic`, `realTokenReservesAtomic` | `String!` | Token reserves in atomic units. |
+| `feeLamports`, `creatorFeeLamports`, `cashbackLamports` | `Lamports` | Fees in lamports; `null` where unknown (not zero). |
+| `priceSol` | `Float` | The executed price, in SOL per whole token, decimal-adjusted. `null` when no price can be stated. |
+
+Removed (use the fields above): `tokenAmount`, `virtualTokenReserves`, `realTokenReserves`, `fee`, `creatorFee`, `cashback` and `pricePerToken`, and `totalCount` on `SwapConnection` and `swapsRange` (see Paging below). `SwapFilter` takes `minSol` and `maxSol` (`Float`, whole SOL) or `minLamports` and `maxLamports` (`Lamports`); a lamports value sent in `minSol` or `maxSol` is refused (`1000000` or more), and so are two spellings that disagree. `tokens`, `traders`, `pools`, `dexTypes`, `isBuy`, `startTime`, `endTime`, `startSlot` and `endSlot` are unchanged.
+
+**Paging.** `swaps` and `swapsRange` take `pagination: { limit: Int = 100, offset: Int = 0 }` and return a `SwapConnection` with `edges`, `pageInfo { hasNextPage hasPreviousPage }` and `windowStart`. `hasNextPage` is exact: the server reads one row past your `limit` and reports whether it exists. There is no total count: page until `hasNextPage` is `false`. The cursor routes `traderSwapsPage(wallet, limit, cursor)` and the REST `/swaps/trader/{wallet}` and `/swaps/token/{mint}` page by cursor, as before.
 
 ## Rate limits
 

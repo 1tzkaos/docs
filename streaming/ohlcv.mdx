@@ -129,8 +129,9 @@ The replace is **atomic**: if the new set would exceed the [per-connection subje
   "high":  7.613724e-7,
   "low":   7.553982e-7,
   "close": 7.613724e-7,
-  "volume_sol":   2058053069,
-  "volume_token": 2713479778451,
+  "volume_sol":          2.058053069,
+  "volume_lamports":     2058053069,
+  "volume_token_atomic": "2713479778451",
   "trade_count":   5,
   "buy_count":     5,
   "sell_count":    0,
@@ -144,8 +145,9 @@ The replace is **atomic**: if the new set would exceed the [per-connection subje
 | `pair_address` | The on-chain pool/LP account. **Note the naming:** OHLCV frames key the pool as `pair_address`, but [swaps WebSocket](/streaming/websocket) frames key the *same* on-chain pool as `pool_address`. Same account, different field name across the two streams. |
 | `timestamp` | Bar **open** time, ISO 8601. The bar covers `[timestamp, timestamp + timeframe)`. |
 | `is_closed` | `false` for interim mid-bar pushes; `true` once the bar has closed. A closed bar may be sent **again** with `is_closed: true` and corrected values when trades land after it first closed, usually within about 2–3 seconds and occasionally after the next bar's close. The 2–3 s is typical for `1s` and `1m` bars; a trade that is delivered late can correct a longer bar later (seen at 32 s on `5m` and `15m` bars). The stream sends corrections for a bar for at most **10 minutes** after it closes, and none after that. Keep the **last** `is_closed: true` frame per `(pair_address, timeframe, timestamp)`: that is the bar [`/api/v1/candles`](/api-reference) serves, unless the window was repaired later (repairs are not sent on the stream; see below). |
-| `volume_sol` | **Lamports**, despite the name. Divide by `1e9` for SOL. |
-| `volume_token` | Token base units. Divide by `10 ** quote_decimals` for human-readable. |
+| `volume_sol` | Volume in **whole SOL**, a float. Do not divide by `1e9`. `null` on a bar priced in the pool's quote token. |
+| `volume_lamports` | The same volume in **lamports**, a u64 integer (`volume_sol` times `1e9`). `null` on a bar priced in the pool's quote token. |
+| `volume_token_atomic` | Volume in the token's atomic units, sent as a **decimal string** so a large sum stays exact. Divide by `10 ** quote_decimals` for human-readable. The old `volume_token` is removed. |
 | `unique_traders` | Distinct wallets that traded in this bar so far. Grows monotonically across mid-bar frames. |
 
 ## Limits and errors
@@ -197,7 +199,7 @@ function connect() {
     const f = JSON.parse(raw.toString());
     if (f.type !== 'ohlcv') return; // skip hello + subscribe ack + errors
     const tag = f.is_closed ? 'CLOSED' : 'open  ';
-    const volSol = f.volume_sol / 1e9;
+    const volSol = f.volume_sol; // whole SOL: do not divide by 1e9
     console.log(
       `${tag} ${f.timeframe}@${f.timestamp}  o=${f.open.toExponential(3)} c=${f.close.toExponential(3)} ` +
       `vol=${volSol.toFixed(3)} SOL (${f.trade_count} trades)`,

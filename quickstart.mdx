@@ -59,14 +59,14 @@ const res = await fetch(
   { headers: { 'Authorization': 'Bearer ohlcv_live_sk_<your_key>' } }
 );
 const { data: candles } = await res.json();
-// volume_sol is in **lamports** — divide by 1e9 to get SOL.
+// volume_sol is whole SOL (volume_lamports is the same amount in lamports).
 candles.forEach(c =>
-  console.log(c.timestamp, c.close, `vol ${(c.volume_sol / 1e9).toFixed(2)} SOL`)
+  console.log(c.timestamp, c.close, `vol ${c.volume_sol.toFixed(2)} SOL`)
 );
 ```
 </CodeGroup>
 
-Each candle is built from real trade events — `volume_sol`, `volume_token`, `trade_count`, `buy_count`, `sell_count`, and `unique_traders` are exact, not approximations. See [Swap-event OHLCV](/concepts/swap-event-ohlcv) for why this matters.
+Each candle is built from real trade events — `volume_sol`, `volume_lamports`, `volume_token_atomic`, `trade_count`, `buy_count`, `sell_count`, and `unique_traders` are exact, not approximations. See [Swap-event OHLCV](/concepts/swap-event-ohlcv) for why this matters.
 
 ## What's next
 
