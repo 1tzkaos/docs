@@ -73,8 +73,8 @@ All filters are optional and combine as AND. Set to `null` or omit to disable.
 | `tokens` | `string[]` | Filter by token mint. |
 | `traders` | `string[]` | Filter by trader wallet. |
 | `dexes` | `string[]` | Values: `pumpfun`, `pumpswap`, `raydium_amm`, `raydium_clmm`, `raydium_cpmm`, `orca`, `meteora_damm_v2`, `meteora_dbc`, `meteora_dlmm`, `meteora_pools`. |
-| `min_sol` | `number` (lamports) | Minimum SOL amount. 1 SOL = 1,000,000,000 lamports. |
-| `max_sol` | `number` (lamports) | Maximum SOL amount. |
+| `min_lamports` | `number` (lamports) | Minimum swap size in lamports. 1 SOL = 1,000,000,000 lamports. |
+| `max_lamports` | `number` (lamports) | Maximum swap size in lamports. |
 | `is_buy` | `boolean` | `true` for buys only, `false` for sells only. |
 
 ## Wire format gotchas
@@ -94,16 +94,16 @@ A `swap` frame looks like this (captured live from `meteora_damm_v2` — the val
   "pool_address": "DT75gs9fygQxi2Aq2ST1jz9C6FTNcbBjpgSpdDpMDdLX",
   "amount_in": 350832255298,
   "amount_out": 729873626,
-  "sol_amount": 729873626,
-  "token_amount": 350832255298,
-  "virtual_sol_reserves": null,
-  "virtual_token_reserves": null,
-  "real_sol_reserves": 91985332910,
-  "real_token_reserves": 44561454812398,
+  "sol_amount_lamports": 729873626,
+  "token_amount_atomic": "350832255298",
+  "virtual_sol_reserves_lamports": null,
+  "virtual_token_reserves_atomic": null,
+  "real_sol_reserves_lamports": 91985332910,
+  "real_token_reserves_atomic": "44561454812398",
   "lp_fee_bps": 1,
   "protocol_fee_bps": 0,
-  "fee": null,
-  "creator_fee": null,
+  "fee_lamports": null,
+  "creator_fee_lamports": null,
   "creator_fee_bps": 0,
   "price_impact_bps": null,
   "base_decimals": 9,
@@ -111,7 +111,7 @@ A `swap` frame looks like this (captured live from `meteora_damm_v2` — the val
   "pool_price": 2.0642354092175554e-6,
   "transfer_fee_in": 0,
   "transfer_fee_out": 0,
-  "cashback": null,
+  "cashback_lamports": null,
   "cashback_bps": 0,
   "maker_tags": []
 }
@@ -122,12 +122,12 @@ A few things worth flagging:
 - **`swap_type`** is the string `"buy"` or `"sell"` (lowercase). Not `is_buy`. (`is_buy` is only a *filter* key, not a field on the event.) The REST `/swaps*` endpoints use `is_buy` (bool) instead — these two surfaces are intentionally different.
 - **`dex` is the string name** here. On the REST `/swaps*` endpoints `dex` is an integer ID. Same enum, different encoding.
 - **`timestamp` is epoch seconds.** On REST `/swaps*` it's epoch milliseconds; on REST candles it's ISO 8601.
-- **There is no `price` field.** The price the trade filled at is the trade's own two legs: `price = (sol_amount / token_amount) * 10 ** (quote_decimals - base_decimals)`, in SOL per whole token. That is the same number REST returns as `price_per_token`, and it is correct on every venue. `pool_price` is the pool's **reported reserve ratio** — not a mid, and not a quote you can trade against; read *Which price field should I use?* below before using it.
-- **Amounts are integers in base units.** `sol_amount` is in **lamports** (1 SOL = 1e9). `token_amount` is in token base units; divide by `10 ** quote_decimals` to get the human-readable amount.
+- **There is no `price` field.** The price the trade filled at is the trade's own two legs: `price = (sol_amount_lamports / token_amount_atomic) * 10 ** (quote_decimals - base_decimals)`, in SOL per whole token. That is the same number REST returns as `price_sol`, and it is correct on every venue. `pool_price` is the pool's **reported reserve ratio** — not a mid, and not a quote you can trade against; read *Which price field should I use?* below before using it.
+- **The unit is in the field name.** `*_lamports` fields (`sol_amount_lamports`, `fee_lamports`, …) are integers in **lamports** (1 SOL = 1e9). `*_atomic` fields (`token_amount_atomic`, `virtual_token_reserves_atomic`, `real_token_reserves_atomic`) are the token's atomic units, sent as **decimal strings** because a u64 can exceed 2^53; parse them with `BigInt` or a decimal type, and divide by `10 ** quote_decimals` for the human-readable amount.
 - **`pool_address`** is what we elsewhere call `pair_address` — same concept (the on-chain pool/LP account). The swaps stream keys it as `pool_address`; REST and the [OHLCV WebSocket](/streaming/ohlcv) key the *same* account as `pair_address`.
 - **`maker_tags`** carries the wallet classification of the trader at swap time (`sniper`, `insider`, `whale`, …). Useful for live alerting on smart-money buys.
-- **No `price_semantics` field.** REST responses carry a `price_semantics` label describing how the price fields are derived; streaming frames do not. The derivations are the same — `pool_price` is a pool price on some venues and dates and a vault ratio on others, not a tradeable quote, `price_impact_bps` is corrected, `price_per_token` is the executed price — see [Coverage](/concepts/coverage).
-- **Nullable fields.** `virtual_*_reserves` are non-null only on pump.fun. `fee` is `null` where it is not known to be correct, and `creator_fee` where it is unknown: the same swaps REST returns `null` for. **`null` means unknown, not zero.** `price_impact_bps` and `cashback` come back null on protocols that don't report them. `price_impact_bps` is `null` wherever no impact was computed, the same swaps REST returns `null` for; see below.
+- **No `price_semantics` field.** REST responses carry a `price_semantics` label describing how the price fields are derived; streaming frames do not. The derivations are the same — `pool_price` is a pool price on some venues and dates and a vault ratio on others, not a tradeable quote, `price_impact_bps` is corrected, `price_sol` is the executed price — see [Coverage](/concepts/coverage).
+- **Nullable fields.** `virtual_sol_reserves_lamports` and `virtual_token_reserves_atomic` are non-null only on pump.fun. `fee_lamports` is `null` where it is not known to be correct, and `creator_fee_lamports` where it is unknown: the same swaps REST returns `null` for. **`null` means unknown, not zero.** `price_impact_bps` and `cashback_lamports` come back null on protocols that don't report them. `price_impact_bps` is `null` wherever no impact was computed, the same swaps REST returns `null` for; see below.
 
 <WhichPriceField />
 
@@ -225,7 +225,7 @@ A burn carries a **different** field set. There is **no `pool_address`** and **n
   "pool_address": "DT7…",
   "token_mint": "8Zi…",
   "dex": 2,
-  "lp_sol_pulled": 4200000000,
+  "lp_sol_pulled_lamports": 4200000000,
   "drained_pct": 0.97,
   "classification": "RUGGED",
   "reason": "lp_withdraw"
@@ -240,14 +240,14 @@ A burn carries a **different** field set. There is **no `pool_address`** and **n
 | `pool_address` | `string` | On-chain pool / LP account. |
 | `token_mint` | `string` | Token mint. |
 | `dex` | `int` (Enum8) | The venue the drain happened on — any non-`pumpfun` AMM/CLMM (e.g. `2`=PumpSwap, `3`=RaydiumAmm, `4`=RaydiumClmm, `5`=RaydiumCpmm, `6`=Orca, `7`=MeteoraDammV2, `9`=MeteoraDlmm). |
-| `lp_sol_pulled` | `u64` | SOL liquidity removed, in **lamports**. Divide by `1e9` for SOL. |
+| `lp_sol_pulled_lamports` | `u64` | SOL liquidity removed, in **lamports**. Divide by `1e9` for SOL. |
 | `drained_pct` | `f32` (0..1) | Fraction of pool liquidity removed. |
 | `classification` | `string` | `"RUGGED"` when >95% of liquidity was removed; `"LIQUIDITY_DRAINING"` when 50–95%. |
 | `reason` | `string` | `"lp_withdraw"` or `"lp_burn"` — which action triggered the classification. |
 
 ### Filter scope for pool events
 
-In filter-mode, **only `tokens` and `pools` apply to pool events.** The `dexes`, `min_sol`, `max_sol`, `traders`, `is_buy`, and `wallet_tags` filters are **swap-only** and have no effect on pool-event delivery. A default (empty) subscription delivers the **full pool-event firehose immediately** on connect — you don't have to subscribe to start receiving them.
+In filter-mode, **only `tokens` and `pools` apply to pool events.** The `dexes`, `min_lamports`, `max_lamports`, `traders`, `is_buy`, and `wallet_tags` filters are **swap-only** and have no effect on pool-event delivery. A default (empty) subscription delivers the **full pool-event firehose immediately** on connect — you don't have to subscribe to start receiving them.
 
 ### Room-mode delivers the same events with a different shape
 
@@ -286,7 +286,7 @@ Unless noted, every room delivers the **room-mode wrapper** — `{ "type": "mess
 | Latest mints | `latest` | New-mint discovery — one `data` per `mints.observed` event as a token is first seen. |
 | Graduating | `graduating` | Tokens crossing the bonding-curve completion threshold (the `mints.completing` lifecycle event). |
 | Graduated | `graduated` | Tokens that migrated to a tradeable AMM pool (the `mints.graduated` lifecycle event). |
-| Rugs (global) | `rugs` | Every `rug_detected` across all venues — the **full `RugRecord`** (`classification`, `drained_pct`, `lp_sol_pulled` in **lamports**, `dex`, plus `reason`). See below. |
+| Rugs (global) | `rugs` | Every `rug_detected` across all venues — the **full `RugRecord`** (`classification`, `drained_pct`, `lp_sol_pulled_lamports` in **lamports**, `dex`, plus `reason`). See below. |
 | Token safety | `safety:{mint}` | The mint's full actor/safety snapshot (holder/sniper/insider/bundler counts, top-holder %, dev-held %, …), re-pushed when it is recomputed (about every 15 minutes, up to 1 hour for tokens with 10,000 or more holders). |
 | Price bars | `price:{addr}:{tf}` | Live OHLCV bar updates for `addr` (a **mint OR pool**) at timeframe `tf`. `tf` ∈ `1s 30s 1m 5m 15m 1h 4h 1d`. A mint-keyed room interleaves the mint's pairs (each frame carries `pair_address`). |
 | Wallet trades | `wallet:{wallet}` | Every `swap` where `wallet` is the trader (a live per-wallet trade tape). |
@@ -326,7 +326,7 @@ The `rugs` room fans out the **full `RugRecord`** for every `rug_detected` — t
     "dex": 7,
     "classification": "RUGGED",
     "drained_pct": 0.97,
-    "lp_sol_pulled": 4200000000,
+    "lp_sol_pulled_lamports": 4200000000,
     "reason": "lp_withdraw"
   }
 }
@@ -394,7 +394,7 @@ safe.
 To fill gaps in history, the same events are queryable over REST and MCP:
 
 - REST: [`GET /pool-events?token=<mint>&limit=N&before=<ts_ms>`](/api-reference) — paginated LP/burn history (cursor is epoch **ms**).
-- REST: `GET /rugs` (under **Rugs** in the [API reference](/api-reference)) — recent `rug_detected` events across all venues (7-day window, paged; requires an API key). `drained_pct` is a **0..1** fraction and `lp_sol_pulled` is **already in SOL** — but `reason` is **WS-only** (use the [`rugs` room](#the-global-rugs-room) for it).
+- REST: `GET /rugs` (under **Rugs** in the [API reference](/api-reference)) — recent `rug_detected` events across all venues (7-day window, paged; requires an API key). `drained_pct` is a **0..1** fraction and `lp_sol_pulled` is **already in whole SOL** (the WebSocket frames carry `lp_sol_pulled_lamports` instead) — but `reason` is **WS-only** (use the [`rugs` room](#the-global-rugs-room) for it).
 - REST: `GET /tokens/{mint}/rugs` — rug history for a single mint.
 - MCP: the `list_pool_events` tool wraps the same pool-events endpoint.
 
@@ -433,8 +433,8 @@ function connect() {
         console.log('subscribed:', msg.message);
         break;
       case 'swap': {
-        const sol = msg.sol_amount / 1e9;
-        const tok = msg.token_amount / Math.pow(10, msg.quote_decimals ?? 6);
+        const sol = msg.sol_amount_lamports / 1e9;
+        const tok = Number(msg.token_amount_atomic) / Math.pow(10, msg.quote_decimals ?? 6);
         const price = sol / tok;
         console.log(
           `${msg.swap_type.toUpperCase()} ${tok.toFixed(2)} @ ${price.toExponential(3)} SOL ` +

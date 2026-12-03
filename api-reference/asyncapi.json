@@ -119,7 +119,7 @@
         }
       ],
       "summary": "Pool event (filter-mode)",
-      "description": "Non-swap pool activity \u2014 `lp_deposit`, `lp_withdraw`, `token_burn`, and the server-classified `rug_detected`. Delivered on an unfiltered or `tokens`/`pools`-filtered connection, interleaved with swaps. Demux on `event_type`. Only the `tokens`/`pools` filters apply to pool events; `dexes`/`min_sol`/`max_sol`/`traders`/`is_buy`/`wallet_tags` are swap-only. NOTE: `timestamp_ms` is epoch **milliseconds** (the `swap` frame uses `timestamp` in **seconds**); `quote_amount`/`lp_sol_pulled` are **lamports** despite no `_sol` suffix; `base_amount`/`amount_atomic` are atomic units; Meteora DAMM v2 (`dex=7`) saturates `lp_token_amount` to `u64::MAX`."
+      "description": "Non-swap pool activity \u2014 `lp_deposit`, `lp_withdraw`, `token_burn`, and the server-classified `rug_detected`. Delivered on an unfiltered or `tokens`/`pools`-filtered connection, interleaved with swaps. Demux on `event_type`. Only the `tokens`/`pools` filters apply to pool events; `dexes`/`min_lamports`/`max_lamports`/`traders`/`is_buy`/`wallet_tags` are swap-only. NOTE: `timestamp_ms` is epoch **milliseconds** (the `swap` frame uses `timestamp` in **seconds**); `quote_amount` is **lamports** despite its name, and `lp_sol_pulled_lamports` is lamports; `base_amount`/`amount_atomic` are atomic units; Meteora DAMM v2 (`dex=7`) saturates `lp_token_amount` to `u64::MAX`."
     },
     "receiveSwapsRoomMessage": {
       "action": "send",
@@ -284,7 +284,7 @@
         }
       ],
       "summary": "Candle update",
-      "description": "One bar update for a subscribed (pool, timeframe). NOTE: `volume_sol` is in **lamports** despite the name (divide by 1e9 for SOL); `volume_token` is in base units (divide by 10**quote_decimals)."
+      "description": "One bar update for a subscribed (pool, timeframe). `volume_lamports` is in lamports (a u64 integer; divide by 1e9 for SOL); `volume_token_atomic` is in the token's atomic units, sent as a decimal string (divide by 10**quote_decimals)."
     },
     "receiveOhlcvConnected": {
       "action": "send",
@@ -493,7 +493,7 @@
       "OhlcvFrame": {
         "name": "ohlcv",
         "title": "Candle update",
-        "summary": "One bar update for a subscribed (pool, timeframe). NOTE: `volume_sol` is in **lamports** despite the name (divide by 1e9 for SOL); `volume_token` is in base units (divide by 10**quote_decimals).",
+        "summary": "One bar update for a subscribed (pool, timeframe). `volume_lamports` is in lamports (a u64 integer; divide by 1e9 for SOL); `volume_token_atomic` is in the token's atomic units, sent as a decimal string (divide by 10**quote_decimals).",
         "payload": {
           "$ref": "#/components/schemas/WsOhlcvFrame"
         }
@@ -621,14 +621,15 @@
                   "$ref": "#/components/schemas/Dex"
                 }
               },
-              "min_sol": {
+              "min_lamports": {
                 "type": "integer",
                 "format": "int64",
-                "description": "Lamports. 1 SOL = 1e9 lamports."
+                "description": "Minimum swap size in lamports (1 SOL = 1e9 lamports), a u64 integer."
               },
-              "max_sol": {
+              "max_lamports": {
                 "type": "integer",
-                "format": "int64"
+                "format": "int64",
+                "description": "Maximum swap size in lamports (1 SOL = 1e9 lamports), a u64 integer."
               },
               "is_buy": {
                 "type": "boolean",
@@ -686,39 +687,38 @@
             "type": "integer",
             "format": "int64"
           },
-          "sol_amount": {
+          "sol_amount_lamports": {
             "type": "integer",
             "format": "int64",
-            "description": "Lamports."
+            "description": "Swap size in lamports (1 SOL = 1e9), a u64 integer."
           },
-          "token_amount": {
-            "type": "integer",
-            "format": "int64",
-            "description": "Token base units; divide by `10**quote_decimals`."
+          "token_amount_atomic": {
+            "type": "string",
+            "description": "Swap size in the token's atomic units, sent as a decimal string (a u64 can exceed 2^53); divide by `10**quote_decimals` for the whole-token amount."
           },
-          "virtual_sol_reserves": {
+          "virtual_sol_reserves_lamports": {
             "type": [
               "integer",
               "null"
             ],
             "format": "int64",
-            "description": "Pump.fun bonding curve only \u2014 null elsewhere."
+            "description": "Virtual SOL reserves in lamports. Pump.fun bonding curve only \u2014 null elsewhere."
           },
-          "virtual_token_reserves": {
+          "virtual_token_reserves_atomic": {
             "type": [
-              "integer",
+              "string",
               "null"
             ],
-            "format": "int64"
+            "description": "Virtual token reserves in atomic units, as a decimal string. Pump.fun bonding curve only \u2014 null elsewhere."
           },
-          "real_sol_reserves": {
+          "real_sol_reserves_lamports": {
             "type": "integer",
             "format": "int64",
-            "description": "Pool reserves as reported alongside the swap. Whole-pool totals (TVL-like) on the concentrated-liquidity venues, not active-tick liquidity."
+            "description": "Pool SOL reserves in lamports, as reported alongside the swap."
           },
-          "real_token_reserves": {
-            "type": "integer",
-            "format": "int64"
+          "real_token_reserves_atomic": {
+            "type": "string",
+            "description": "Pool token reserves in atomic units, as a decimal string."
           },
           "lp_fee_bps": {
             "type": "integer",
@@ -727,7 +727,7 @@
           "protocol_fee_bps": {
             "type": "integer"
           },
-          "fee": {
+          "fee_lamports": {
             "type": [
               "integer",
               "null"
@@ -735,13 +735,13 @@
             "format": "int64",
             "description": "Fee paid, in lamports, or `null` when the fee is unknown. **`null` means unknown, not zero.** `null` for the same swaps REST returns `null` for."
           },
-          "creator_fee": {
+          "creator_fee_lamports": {
             "type": [
               "integer",
               "null"
             ],
             "format": "int64",
-            "description": "The token creator's fee, or `null` when the fee is unknown. **`null` means unknown, not zero.** `null` for the same swaps REST returns `null` for."
+            "description": "The token creator's fee in lamports, or `null` when the fee is unknown. **`null` means unknown, not zero.** `null` for the same swaps REST returns `null` for."
           },
           "creator_fee_bps": {
             "type": "integer"
@@ -751,7 +751,7 @@
               "integer",
               "null"
             ],
-            "description": "Nullable; REST returns `null` for the same swaps. `null` where no impact was computed: on `meteora_dbc` and `meteora_pools`; on `orca`, `raydium_amm`, `raydium_cpmm`, `raydium_clmm`, `meteora_dlmm` and `meteora_damm_v2` for swaps from before that venue started computing it and for swaps that couldn't be priced; on trades by pump.fun's own Mayhem program (`agent_trade = 2`, and older zero-fee `pumpfun` trades by the same program); and on dust trades whose smaller leg (`sol_amount` or `token_amount`, in base units) is under 10,000, where one unit of rounding moves the executed price by more than 1 bp. On REST a `0` is a real reading (here, rarely, a `0` on the six venues below means unknown): on `pumpfun` and `pumpswap` an impact under 1 bp (truncated). On the six venues above the value is the executed price against the pool's price just before the trade, pool fee included, rounded to the nearest bp, so it is never `0`; positive means the price moved against the trader. On `pumpfun` and `pumpswap` it is computed against the pool's own reserves (on `pumpfun` the curve after the trade, so it reads zero or negative). On `pumpswap` the comparison is corrected for the SOL a pump.fun-migrated pool holds outside the account the swap reports, so it does NOT inherit the understatement described for `pool_price`. It measures impact relative to the pool, not slippage against an external reference. This feed carries the full value; REST clamps it to the Int16 range (\u221232,768 to 32,767)."
+            "description": "Nullable; REST returns `null` for the same swaps. `null` where no impact was computed: on `meteora_dbc` and `meteora_pools`; on `orca`, `raydium_amm`, `raydium_cpmm`, `raydium_clmm`, `meteora_dlmm` and `meteora_damm_v2` for swaps from before that venue started computing it and for swaps that couldn't be priced; on trades by pump.fun's own Mayhem program (`agent_trade = 2`, and older zero-fee `pumpfun` trades by the same program); and on dust trades whose smaller leg (`sol_amount_lamports` or `token_amount_atomic`, in base units) is under 10,000, where one unit of rounding moves the executed price by more than 1 bp. On REST a `0` is a real reading (here, rarely, a `0` on the six venues below means unknown): on `pumpfun` and `pumpswap` an impact under 1 bp (truncated). On the six venues above the value is the executed price against the pool's price just before the trade, pool fee included, rounded to the nearest bp, so it is never `0`; positive means the price moved against the trader. On `pumpfun` and `pumpswap` it is computed against the pool's own reserves (on `pumpfun` the curve after the trade, so it reads zero or negative). On `pumpswap` the comparison is corrected for the SOL a pump.fun-migrated pool holds outside the account the swap reports, so it does NOT inherit the understatement described for `pool_price`. It measures impact relative to the pool, not slippage against an external reference. This feed carries the full value; REST clamps it to the Int16 range (\u221232,768 to 32,767)."
           },
           "base_decimals": {
             "type": "integer",
@@ -763,7 +763,7 @@
           },
           "pool_price": {
             "type": "number",
-            "description": "The ratio of the pool's **reported** SOL reserve to its **reported** token reserve, scaled to SOL per whole token and passed through as the venue published it \u2014 a reserve statistic, not a tradeable quote. There is no price field on this frame: for the price the trade executed at, use `(sol_amount / token_amount) * 10**(quote_decimals - base_decimals)`, which is the same number REST returns as `price_per_token` and is correct on every venue. Per-venue measured gaps are in [Data coverage](/concepts/coverage)."
+            "description": "The ratio of the pool's **reported** SOL reserve to its **reported** token reserve, scaled to SOL per whole token and passed through as the venue published it \u2014 a reserve statistic, not a tradeable quote. There is no price field on this frame: for the price the trade executed at, use `(sol_amount_lamports / token_amount_atomic) * 10**(quote_decimals - base_decimals)`, which is the same number REST returns as `price_sol` and is correct on every venue. Per-venue measured gaps are in [Data coverage](/concepts/coverage)."
           },
           "transfer_fee_in": {
             "type": "integer",
@@ -774,12 +774,13 @@
             "type": "integer",
             "format": "int64"
           },
-          "cashback": {
+          "cashback_lamports": {
             "type": [
               "integer",
               "null"
             ],
-            "format": "int64"
+            "format": "int64",
+            "description": "Cashback rebated to the trader, in lamports."
           },
           "cashback_bps": {
             "type": "integer"
@@ -804,16 +805,16 @@
           "pool_address": "DT75gs9fygQxi2Aq2ST1jz9C6FTNcbBjpgSpdDpMDdLX",
           "amount_in": 350832255298,
           "amount_out": 729873626,
-          "sol_amount": 729873626,
-          "token_amount": 350832255298,
-          "virtual_sol_reserves": null,
-          "virtual_token_reserves": null,
-          "real_sol_reserves": 91985332910,
-          "real_token_reserves": 44561454812398,
+          "sol_amount_lamports": 729873626,
+          "token_amount_atomic": "350832255298",
+          "virtual_sol_reserves_lamports": null,
+          "virtual_token_reserves_atomic": null,
+          "real_sol_reserves_lamports": 91985332910,
+          "real_token_reserves_atomic": "44561454812398",
           "lp_fee_bps": 1,
           "protocol_fee_bps": 0,
-          "fee": null,
-          "creator_fee": null,
+          "fee_lamports": null,
+          "creator_fee_lamports": null,
           "creator_fee_bps": 0,
           "price_impact_bps": null,
           "base_decimals": 9,
@@ -821,7 +822,7 @@
           "pool_price": 2.0642354092175554e-06,
           "transfer_fee_in": 0,
           "transfer_fee_out": 0,
-          "cashback": null,
+          "cashback_lamports": null,
           "cashback_bps": 0,
           "maker_tags": []
         }
@@ -1013,7 +1014,7 @@
           "dex": {
             "$ref": "#/components/schemas/DexId"
           },
-          "lp_sol_pulled": {
+          "lp_sol_pulled_lamports": {
             "type": "integer",
             "format": "int64",
             "description": "SOL liquidity removed, in **lamports**. Divide by `1e9` for SOL."
@@ -1053,7 +1054,7 @@
           "pool_address": "DT75gs9fygQxi2Aq2ST1jz9C6FTNcbBjpgSpdDpMDdLX",
           "token_mint": "8ZiqYN6rEm6PapbhCm5wWWzkRjsYyixgqW3K2384D1C3",
           "dex": 2,
-          "lp_sol_pulled": 4200000000,
+          "lp_sol_pulled_lamports": 4200000000,
           "drained_pct": 0.97,
           "classification": "RUGGED",
           "reason": "lp_withdraw",
@@ -1283,14 +1284,13 @@
           "close": {
             "type": "number"
           },
-          "volume_sol": {
+          "volume_lamports": {
             "type": "integer",
             "format": "int64",
             "description": "**Lamports**, despite the name. Divide by 1e9."
           },
-          "volume_token": {
-            "type": "integer",
-            "format": "int64",
+          "volume_token_atomic": {
+            "type": "string",
             "description": "Token base units."
           },
           "trade_count": {
@@ -1320,8 +1320,8 @@
           "high": 7.61372e-07,
           "low": 7.55398e-07,
           "close": 7.61372e-07,
-          "volume_sol": 2058053069,
-          "volume_token": 2713479778451,
+          "volume_lamports": 2058053069,
+          "volume_token_atomic": "2713479778451",
           "trade_count": 5,
           "buy_count": 5,
           "sell_count": 0,

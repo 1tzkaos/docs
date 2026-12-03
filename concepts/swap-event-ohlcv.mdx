@@ -13,7 +13,7 @@ Dexploit doesn't do that. Candles are built from each successful on-chain swap a
 
 Building from events instead of state changes a few things you can rely on:
 
-- **Volume is exact.** `volume_sol` and `volume_token` on each candle are the sum of actual swap amounts within the bar.
+- **Volume is exact.** `volume_lamports` and `volume_token_atomic` on each candle are the sum of actual swap amounts within the bar.
 - **Trade counts are real.** `trade_count`, `buy_count`, `sell_count`, and `unique_traders` are direct counts. State-snapshot APIs can't produce these.
 - **No padding for silent intervals.** When a pool has no swaps during an interval, that interval has no bar. One exception: when every swap in an interval could not be valued in SOL, the bar carries the previous close with `trade_count` 0 (see [Stale prices](#stale-prices)).
 - **Bar boundaries are clean.** 1-minute bars start at `:00`. RPC drops or block-time jitter don't shift them.
@@ -31,8 +31,8 @@ Building from events instead of state changes a few things you can rely on:
   "high": 0.0000182,
   "low":  0.0000176,
   "close": 0.0000181,
-  "volume_sol": 12340000000,
-  "volume_token": 691234000000,
+  "volume_lamports": 12340000000,
+  "volume_token_atomic": "691234000000",
   "trade_count": 47,
   "buy_count": 25,
   "sell_count": 22,
@@ -43,10 +43,10 @@ Building from events instead of state changes a few things you can rely on:
 `base_mint` is always wrapped SOL — prices are quoted in SOL.
 
 <Note>
-  Both `volume_sol` and `volume_token` are integers in **base units**, despite the names:
+  The volume fields carry their unit in the name:
 
-  - `volume_sol` is **lamports** — divide by `1e9` to get SOL (`12340000000` → `12.34 SOL`).
-  - `volume_token` is the token's base units — divide by `10 ** quote_decimals` for the human-readable amount.
+  - `volume_lamports` is **lamports**, a u64 integer — divide by `1e9` to get SOL (`12340000000` → `12.34 SOL`).
+  - `volume_token_atomic` is the token's atomic (base) units, sent as a **decimal string** so a large sum stays exact — divide by `10 ** quote_decimals` for the human-readable amount.
 </Note>
 
 ## Prices on a candle
@@ -59,7 +59,7 @@ as stored — a bar is never re-derived at read time.
 
 ## Stale prices
 
-An interval in which the pool had no swaps has no candle, so the newest candle's timestamp does not tell you how old a price is. A candle can also hold no trade: when a pool's swaps in an interval could not be valued in SOL, the candle has `trade_count` 0 and `volume_sol` 0, and its open, high, low and close are the previous close. Skip these if you only want traded bars.
+An interval in which the pool had no swaps has no candle, so the newest candle's timestamp does not tell you how old a price is. A candle can also hold no trade: when a pool's swaps in an interval could not be valued in SOL, the candle has `trade_count` 0 and `volume_lamports` 0, and its open, high, low and close are the previous close. Skip these if you only want traded bars.
 
 `GET /price/multi`, `GET /api/v1/candles/latest`, `GET /chart/{token}` and the GraphQL `candles` field therefore say when the price was last set by a trade:
 

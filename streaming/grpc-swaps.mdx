@@ -23,7 +23,7 @@ import { credentials, Metadata } from "@grpc/grpc-js";
 // ... (see the full example at https://github.com/DexploitV1/Dexploit-Examples/tree/main/grpc/typescript/swaps-stream)
 
 const stream = client.StreamLive(
-  { filter: { dexes: ["pumpfun"], minSol: "1000000" } },
+  { filter: { dexes: ["pumpfun"], minLamports: "1000000" } },
   metadata,
 );
 stream.on("data", (swap) => console.log(swap));
@@ -41,7 +41,7 @@ stream.on("data", (swap) => console.log(swap));
 | `traders` | `repeated string` | Wallet addresses. |
 | `pools` | `repeated string` | Pool/curve addresses. |
 | `dexes` | `repeated string` | `"pumpfun"|"pumpswap"|"raydium_clmm"|...` |
-| `min_sol` / `max_sol` | `optional uint64` | Lamports. |
+| `min_lamports` / `max_lamports` | `optional uint64` | Lamports. |
 | `min_token_amount` / `max_token_amount` | `optional uint64` | Raw token units. |
 | `is_buy` | `optional bool` | `true` = buys only; `false` = sells only. |
 | `signature` | `optional string` | Exact-match (debugging). |

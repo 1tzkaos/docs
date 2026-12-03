@@ -3,6 +3,29 @@ title: "Changelog"
 description: "Changes to the Dexploit API that affect your client, newest first."
 ---
 
+<Update label="2026-12-02" description="Changed: amount fields now carry their unit in the name">
+**Changed.** Amount fields on candles and swaps are renamed so the name says the unit. This is a one-step rename: the old names are removed in the same release, with no overlap period, no deprecation window and no `Sunset` header. Update your client before you move to this release; the values are unchanged except as noted.
+
+The rule: `*_lamports` is a u64 integer in lamports; `*_atomic` is a u64 in the token's atomic units, sent as a **decimal string** (a u64 can exceed 2^53); a name with `sol` and no `lamports` is whole SOL; `*_ui` is a whole-token number; `price_sol` is SOL per whole token.
+
+| Old name | New name | Notes |
+| --- | --- | --- |
+| `volume_sol` (candles) | `volume_lamports` | Candles, `/candles/latest`, `/chart`, `/price/history` and its range sum, GraphQL `volumeLamports`, and `/ws/ohlcv`. Still lamports. Other endpoints' `volume_sol` fields (top movers, screener, trending, stats) were already whole SOL and keep their names. |
+| `volume_token` | `volume_token_atomic` | Now a decimal string. |
+| `sol_amount` | `sol_amount_lamports` | |
+| `token_amount` | `token_amount_atomic` | Now a decimal string. |
+| `virtual_sol_reserves`, `real_sol_reserves` | `virtual_sol_reserves_lamports`, `real_sol_reserves_lamports` | |
+| `virtual_token_reserves`, `real_token_reserves` | `virtual_token_reserves_atomic`, `real_token_reserves_atomic` | Now decimal strings. |
+| `fee`, `creator_fee`, `cashback` | `fee_lamports`, `creator_fee_lamports`, `cashback_lamports` | |
+| `price_per_token` | `price_sol` | **The unit changes.** The old field was lamports per atomic token unit; `price_sol` is SOL per whole token. Remove any `10 ** (quote_decimals - base_decimals)` scaling you applied to the old field. |
+| `min_sol`, `max_sol` (filters and query parameters) | `min_lamports`, `max_lamports` | REST, WebSocket, gRPC and GraphQL. Still lamports. |
+| `lp_sol_pulled` (WebSocket and alert frames) | `lp_sol_pulled_lamports` | `GET /rugs` keeps `lp_sol_pulled`, which was already whole SOL. |
+
+Where this applies: `/swaps`, `/swaps/range`, `/swaps/whale`, `/swaps/{signature}`, `/swaps/trader/{wallet}`, `/swaps/token/{mint}`, `/ws/swaps`, the gRPC swap stream and GraphQL `swaps`, plus the candle routes above.
+
+**What breaks if you do not update:** a client that still reads `volume_sol`, `sol_amount` or `price_per_token` finds the field missing. A client that sends `min_sol` has the filter ignored or refused instead of applied.
+</Update>
+
 <Update label="2026-11-19" description="Added: quote side of each pool on GET /api/v1/pairs">
 **Added.** Each pair returned for a token now says what the pool is quoted in. A pool quoted in a token other than SOL used to read like an idle SOL pool, because its `recent_volume_sol` is `0`. Five keys are added to every `Pair`; existing keys are unchanged.
 

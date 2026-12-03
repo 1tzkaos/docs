@@ -23,7 +23,7 @@ X-API-Key: ohlcv_live_sk_<your_key>
 | `protocols` | none | `[String!]!` |
 | `swaps`, `swap`, `swapsBySignature`, `trader`, `token`, `globalStats`, `whaleSwaps`, `swapsRange`, `traderSwaps`, `tokenSwaps`, `health` | the filters of the matching REST routes ([`/swaps`](/api-reference), [`/swaps/range`](/api-reference), `/stats/trader`, and so on); introspect the schema for the exact arguments | the REST route's fields, in camelCase |
 
-A `GqlCandle` has `timestamp`, `pairAddress`, `tokenAddress`, `baseMint`, `timeframe`, `open`, `high`, `low`, `close`, `volumeSol`, `volumeToken`, `tradeCount`, `buyCount`, `sellCount`, `uniqueTraders`, `stale` and `pricedAt`: the fields of [`GET /api/v1/candles`](/api-reference), with the same values and units, in GraphQL's camelCase (`volumeSol` is REST's `volume_sol`).
+A `GqlCandle` has `timestamp`, `pairAddress`, `tokenAddress`, `baseMint`, `timeframe`, `open`, `high`, `low`, `close`, `volumeLamports`, `volumeTokenAtomic`, `tradeCount`, `buyCount`, `sellCount`, `uniqueTraders`, `stale` and `pricedAt`: the fields of [`GET /api/v1/candles`](/api-reference), with the same values and units, in GraphQL's camelCase (`volumeLamports` is REST's `volume_lamports`, and `volumeTokenAtomic` is REST's `volume_token_atomic`).
 
 `stale` and `pricedAt` describe the pool's price, the same on every candle of the answer: `stale` is `true` when the pool's last priced trade is more than 600 seconds old, or there is none in the last hour, and `pricedAt` is that trade's time (RFC 3339, `null` if none in the last hour). Both are `null` when you pass `end`. See [Stale prices](/concepts/swap-event-ohlcv#stale-prices).
 
@@ -53,7 +53,7 @@ query RecentCandles($pair: String!, $start: String!) {
     high
     low
     close
-    volumeSol
+    volumeLamports
     tradeCount
   }
 }
@@ -74,7 +74,7 @@ query Overview($pair: String!, $lastHour: String!, $lastDay: String!) {
   minute: candles(pairAddress: $pair, timeframe: "1m", start: $lastHour, limit: 60) {
     timestamp
     close
-    volumeSol
+    volumeLamports
   }
   hourly: candles(pairAddress: $pair, timeframe: "1h", start: $lastDay, limit: 24) {
     timestamp
