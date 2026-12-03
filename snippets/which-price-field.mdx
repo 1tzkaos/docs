@@ -6,18 +6,20 @@ and only one of them is right for every venue and every date.
 ### Start with `price_sol`
 
 `price_sol` is the price the trade actually executed at, computed from the
-trade's own two legs and nothing else — it is exactly `(sol_amount_lamports / 1e9) / (token_amount_atomic / 10 ** quote_decimals)`.
+trade's own two legs and nothing else — it is exactly `sol_amount / (token_amount_atomic / 10 ** quote_decimals)`.
 Because it never touches pool reserves, nothing about how a venue reports its
 reserves can bias it, which is what makes it the one price field that is correct
 on all ten venues and across all of history.
 
 It arrives as **SOL per whole token**, already decimals-adjusted, so use it as
-it is. The streaming feeds don't carry the field, but they carry both legs, so
-the same number comes from the frame you already have:
+it is. REST, the WebSocket frames and the gRPC swap stream all carry it. It is
+`null` when no price can be stated: a swap with no SOL leg, a price of 0, or a
+token whose decimals are unknown (`quote_decimals` of `0` means unknown). You can
+also derive it from the two legs of the frame you already have:
 
 ```js
 const solPerToken =
-  (sol_amount_lamports / 1e9) / (Number(token_amount_atomic) / 10 ** quote_decimals);
+  sol_amount / (Number(token_amount_atomic) / 10 ** quote_decimals);
 ```
 
 <Note>

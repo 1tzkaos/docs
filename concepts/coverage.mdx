@@ -120,7 +120,7 @@ means no price yet.
 #### <sup>4</sup> Meteora Dynamic AMM (Pools)
 
 On `meteora_pools`, liquidity sits in dynamic vaults shared across many pools, so
-no per-pool reserve is derivable from a swap: `real_sol_reserves_lamports` and
+no per-pool reserve is derivable from a swap: `real_sol_reserves`, `real_sol_reserves_lamports` and
 `real_token_reserves_atomic` come back **`0`**, not absent. `pool_price` is populated,
 but on this venue it is not a pool ratio at all — it is that swap's own executed
 price, decimals-adjusted, so it equals

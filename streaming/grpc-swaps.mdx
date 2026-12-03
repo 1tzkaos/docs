@@ -33,6 +33,20 @@ stream.on("data", (swap) => console.log(swap));
 
 **Reserved for v1.1.** Currently returns `UNIMPLEMENTED`. Will replay history from a Solana slot cursor + transition to live.
 
+## Amount fields
+
+A `UnifiedSwap` carries its amounts with the unit in the field name:
+
+| Field | Type | Notes |
+|---|---|---|
+| `sol_amount` (24) | `optional double` | Swap size in **whole SOL**. Unset when the swap has no SOL leg. |
+| `sol_amount_lamports` (21) | `optional uint64` | The same amount in lamports. |
+| `token_amount_atomic` (22) | `uint64` | Token amount in atomic units. |
+| `price_sol` (23) | `optional double` | Executed price, SOL per **whole token** (decimal-adjusted). Unset when no price can be stated. |
+| `amount_in` / `amount_out` (9, 10), `quote_amount` (17) | `uint64` | Unchanged: raw amounts of the side the trader sold and received. |
+
+The old `token_amount` and `price_per_token` fields (and their field numbers 11, 12 and 13) are removed and reserved. Regenerate your client from the new proto.
+
 ## Filter shape
 
 | Field | Type | Notes |
@@ -41,11 +55,14 @@ stream.on("data", (swap) => console.log(swap));
 | `traders` | `repeated string` | Wallet addresses. |
 | `pools` | `repeated string` | Pool/curve addresses. |
 | `dexes` | `repeated string` | `"pumpfun"|"pumpswap"|"raydium_clmm"|...` |
-| `min_lamports` / `max_lamports` | `optional uint64` | Lamports. |
-| `min_token_amount` / `max_token_amount` | `optional uint64` | Raw token units. |
+| `min_lamports` / `max_lamports` | `optional uint64` | Lamports (field numbers 12 and 13). |
+| `min_sol` / `max_sol` | `optional double` | Whole SOL (field numbers 14 and 15). A value of 1,000,000 or more is refused: it is lamports. |
+| `min_token_amount` / `max_token_amount` | `optional uint64` | Raw token units (legacy). |
 | `is_buy` | `optional bool` | `true` = buys only; `false` = sells only. |
 | `signature` | `optional string` | Exact-match (debugging). |
 | `wallet_tags` | `repeated string` | **Pro+ only**: `"smart_money"|"sniper"|"whale"|"insider"`. On lower tiers this filter is silently ignored (see below). |
+
+The old lamports-valued `min_sol` / `max_sol` (field numbers 5 and 6) are removed and reserved. A client built from the old proto that still sets them has **no size filter**: the server ignores those fields. Regenerate from the new proto and set `min_lamports` or `min_sol`.
 
 ## Tier caps
 

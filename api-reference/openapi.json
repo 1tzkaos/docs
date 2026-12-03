@@ -90,7 +90,7 @@
           },
           "recent_volume_sol": {
             "type": "number",
-            "description": "Volume in **decimal SOL** over a recent rolling window — already divided by 1e9. NOTE: this is real SOL (a `_sol` name with no `_lamports` suffix is always whole SOL) — do **not** divide by 1e9. The candle volume field is `volume_lamports`. A pool quoted in another token reads `0` here unless some of its trades could be valued in SOL; read `recent_volume_quote` for its real volume."
+            "description": "Volume in **decimal SOL** over a recent rolling window — already divided by 1e9. NOTE: this is real SOL (a `_sol` name with no `_lamports` suffix is always whole SOL) — do **not** divide by 1e9. The candle `volume_sol` is whole SOL too, with `volume_lamports` beside it. A pool quoted in another token reads `0` here unless some of its trades could be valued in SOL; read `recent_volume_quote` for its real volume."
           },
           "status": {
             "type": "string",
@@ -189,14 +189,31 @@
           "close": {
             "type": "number"
           },
+          "volume_sol": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Volume traded in the bar, in **whole SOL** (a float; 1 SOL = 1e9 lamports). Do not divide by 1e9. The same amount in lamports is `volume_lamports`. `null` on a candle priced in the pool's quote token (see `native_candles` on `/pairs`), where there is no SOL value."
+          },
           "volume_lamports": {
-            "type": "integer",
+            "type": [
+              "integer",
+              "null"
+            ],
             "format": "int64",
-            "description": "Volume traded in the bar, in **lamports** (1 SOL = 1e9), a u64 integer. Divide by 1e9 for SOL."
+            "description": "Volume traded in the bar, in **lamports** (1 SOL = 1e9), a u64 integer. Divide by 1e9 for SOL, or read `volume_sol`. `null` on a candle priced in the pool's quote token."
           },
           "volume_token_atomic": {
             "type": "string",
-            "description": "Volume traded in the bar, in the token's atomic units (base units), as a **decimal string** so a large sum stays exact (a u64 can exceed 2^53). Divide by 10**`quote_decimals` for the whole-token amount."
+            "description": "Volume traded in the bar, in the token's atomic units (base units), as a **decimal string** so a large sum stays exact (a u64 can exceed 2^53). Divide by 10**`quote_decimals` for the whole-token amount. Replaces `volume_token`, which is removed."
+          },
+          "volume_quote": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Volume in the quote token's atomic units, as a decimal string. Present only on a candle priced in the pool's quote token."
           },
           "trade_count": {
             "type": "integer"
@@ -264,14 +281,24 @@
           "dex": {
             "$ref": "#/components/schemas/DexId"
           },
+          "sol_amount": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Swap size in **whole SOL** (a float; 1 SOL = 1e9 lamports). Do not divide by 1e9. `null` when the swap has no SOL leg (a pool quoted in another token). The same amount in lamports is `sol_amount_lamports`."
+          },
           "sol_amount_lamports": {
-            "type": "integer",
+            "type": [
+              "integer",
+              "null"
+            ],
             "format": "int64",
-            "description": "Swap size in **lamports** (1 SOL = 1e9), a u64 integer."
+            "description": "Swap size in **lamports** (a u64 integer): `sol_amount` times 1e9. `null` when the swap has no SOL leg."
           },
           "token_amount_atomic": {
             "type": "string",
-            "description": "Swap size in the token's atomic units, as a **decimal string** (a u64 can exceed 2^53). Divide by 10**`quote_decimals` for the whole-token amount."
+            "description": "Swap size in the token's atomic units, as a **decimal string** (a u64 can exceed 2^53). Divide by 10**`quote_decimals` for the whole-token amount. Replaces `token_amount`, which is removed."
           },
           "fee_lamports": {
             "type": [
@@ -304,8 +331,11 @@
             "description": "The creator fee as a rate in basis points, or `null` when the rate is unknown. **`null` means unknown, not zero**, except on venues that have no creator fee (`raydium_amm` and `raydium_clmm`), where it is always `null`."
           },
           "price_sol": {
-            "type": "number",
-            "description": "The price this trade executed at, in **SOL per whole token**: `(sol_amount_lamports / 1e9) / (token_amount_atomic / 10**quote_decimals)`. It is computed from the trade's own two legs and nothing else, and it is already decimals-adjusted, so do not scale it again. Because it never touches pool reserves, this is the one price field that is correct on all ten venues and across all history; prefer it over `pool_price` whenever you need a price a trade could actually fill at."
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "The price this trade executed at, in **SOL per whole token** (decimal-adjusted): `sol_amount / (token_amount_atomic / 10**quote_decimals)`. It is computed from the trade's own two legs and nothing else, so do not scale it again. Because it never touches pool reserves, this is the one price field that is correct on all ten venues and across all history; prefer it over `pool_price` whenever you need a price a trade could actually fill at. `null` when no price can be stated: a swap with no SOL leg, a price of 0, or a token whose decimals are unknown (`quote_decimals` of `0` means unknown, not a zero-decimal token). Replaces `price_per_token`, which is removed and was lamports per atomic unit."
           },
           "pool_price": {
             "type": "number",
@@ -326,22 +356,48 @@
             "type": "integer",
             "description": "Decimals of the *quote* side, i.e. **the token's** own decimals despite the name. Commonly 6, but 9 and other values are normal — read it per row."
           },
+          "virtual_sol_reserves": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Virtual SOL reserves in **whole SOL** (pump.fun bonding curve). `null` where the venue reports none."
+          },
           "virtual_sol_reserves_lamports": {
-            "type": "integer",
+            "type": [
+              "integer",
+              "null"
+            ],
             "format": "int64",
-            "description": "Virtual SOL reserves in **lamports** (pump.fun bonding curve). 0 on non-pump pools."
+            "description": "Virtual SOL reserves in **lamports** (pump.fun bonding curve). `null` where the venue reports none."
           },
           "virtual_token_reserves_atomic": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "description": "Virtual token reserves (pump.fun bonding curve), in atomic units, as a decimal string."
           },
+          "real_sol_reserves": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Pool SOL reserves in **whole SOL**, as reported alongside the swap. On the concentrated-liquidity venues these are whole-pool totals (TVL-like), not active-tick liquidity. On `meteora_pools` liquidity sits in shared dynamic vaults, so both reserve fields come back `0`."
+          },
           "real_sol_reserves_lamports": {
-            "type": "integer",
+            "type": [
+              "integer",
+              "null"
+            ],
             "format": "int64",
             "description": "Pool SOL reserves in **lamports**, as reported alongside the swap. On the concentrated-liquidity venues these are whole-pool totals (TVL-like), not active-tick liquidity. On `meteora_pools` liquidity sits in shared dynamic vaults, so both reserve fields come back `0`."
           },
           "real_token_reserves_atomic": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "description": "Real token reserves, in atomic units, as a decimal string."
           },
           "transfer_fee_in": {
@@ -390,13 +446,14 @@
               "$ref": "#/components/schemas/Swap"
             }
           },
-          "total": {
-            "type": "integer",
-            "description": "Count of swaps in this page."
-          },
           "has_more": {
             "type": "boolean",
-            "description": "True if more rows match — increment `offset` to page."
+            "description": "`true` when more rows match: increment `offset` to fetch the next page. It is exact, not a guess. There is no `total` count; use `swaps.length` for the page size."
+          },
+          "since_ms": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Present on `/swaps/whale` and on `/swaps/range` when you sent a start time: the lower time bound the server applied, in Unix epoch milliseconds."
           },
           "price_semantics": {
             "type": "string",
@@ -409,7 +466,6 @@
         "description": "Every swap of one transaction, returned by `GET /swaps/{signature}`.",
         "required": [
           "signature",
-          "total",
           "swaps",
           "price_semantics"
         ],
@@ -417,10 +473,6 @@
           "signature": {
             "type": "string",
             "description": "The transaction signature that was requested."
-          },
-          "total": {
-            "type": "integer",
-            "description": "Number of swaps in `swaps`. The swaps of one transaction are never paged, so this is always `swaps.length`."
           },
           "swaps": {
             "type": "array",
@@ -436,7 +488,6 @@
         },
         "example": {
           "signature": "2B9pP1c1imNEcyCPBBnE9La3UYCkBMxzNehRLXNV4Hj7y2ZqB46JwopqYgsnTkRaajgs4x5aso5CdLGBJsNK4W22",
-          "total": 2,
           "swaps": [
             {
               "timestamp": 1791398356000,
@@ -446,13 +497,16 @@
               "pair_address": "A7dPgUPsoEEG56ZopxsfyqvvMJ3tdAXM1ub86wEEFUJm",
               "user": "FajP2FjmdGDxPwbhVStVVEkMQ2sC2nEayypBztviPfNM",
               "is_buy": false,
+              "sol_amount": 0.054609143,
               "sol_amount_lamports": 54609143,
               "token_amount_atomic": "479835144917",
+              "virtual_sol_reserves": 60.499422171,
               "virtual_sol_reserves_lamports": 60499422171,
               "virtual_token_reserves_atomic": "532071201487917",
               "fee_lamports": 518787,
               "price_sol": 1.1380813510324692e-07,
               "dex": 1,
+              "real_sol_reserves": 30.499422171,
               "real_sol_reserves_lamports": 30499422171,
               "real_token_reserves_atomic": "252171201487917",
               "creator_fee_lamports": 163828,
@@ -481,13 +535,16 @@
               "pair_address": "4r6FqXB4wbMxtgBMFBKQBuEFEvg9LJrgQLqvsWHGKnAK",
               "user": "FajP2FjmdGDxPwbhVStVVEkMQ2sC2nEayypBztviPfNM",
               "is_buy": true,
+              "sol_amount": 0.053260767,
               "sol_amount_lamports": 53260767,
               "token_amount_atomic": "1880897675995",
+              "virtual_sol_reserves": 30.217928086,
               "virtual_sol_reserves_lamports": 30217928086,
               "virtual_token_reserves_atomic": "1065261652305393",
               "fee_lamports": 505978,
               "price_sol": 2.831667436232272e-08,
               "dex": 1,
+              "real_sol_reserves": 0.217928086,
               "real_sol_reserves_lamports": 217928086,
               "real_token_reserves_atomic": "785361652305393",
               "creator_fee_lamports": 159783,
@@ -2191,7 +2248,7 @@
       },
       "PriceHistoryPoint": {
         "type": "object",
-        "description": "Single OHLCV row. `volume_lamports` is **lamports** (divide by 1e9 for SOL).",
+        "description": "Single OHLCV row. `volume_sol` is whole SOL; `volume_lamports` is the same amount in lamports.",
         "properties": {
           "ts_ms": {
             "type": "integer",
@@ -2210,10 +2267,14 @@
           "close": {
             "type": "number"
           },
+          "volume_sol": {
+            "type": "number",
+            "description": "Volume in **whole SOL** (a float). Do not divide by 1e9."
+          },
           "volume_lamports": {
             "type": "integer",
             "format": "int64",
-            "description": "Volume in **lamports** (u64 integer). Divide by 1e9 for SOL."
+            "description": "Volume in **lamports** (u64 integer): `volume_sol` times 1e9."
           }
         }
       },
@@ -2268,10 +2329,14 @@
           "close": {
             "type": "number"
           },
+          "volume_sol": {
+            "type": "number",
+            "description": "Sum of candle `volume_sol`, in **whole SOL**. Do not divide by 1e9."
+          },
           "volume_lamports": {
             "type": "integer",
             "format": "int64",
-            "description": "Sum of candle `volume_lamports`. Divide by 1e9 for SOL."
+            "description": "Sum of candle `volume_lamports`, in lamports."
           },
           "sample_count": {
             "type": "integer",
@@ -4894,6 +4959,15 @@
             }
           },
           {
+            "name": "min_sol",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number"
+            },
+            "description": "Minimum swap size in **whole SOL**, a decimal number (`min_sol=0.5` is half a SOL; 1 SOL = 1,000,000,000 lamports). Values of 1,000,000 or more are refused with HTTP 400 that names `min_lamports`, because they are almost certainly lamports sent to the old lamports-valued parameter. To filter in lamports, send `min_lamports` instead. If you send both and they disagree, the request is refused with HTTP 400."
+          },
+          {
             "name": "min_lamports",
             "in": "query",
             "required": false,
@@ -4901,7 +4975,7 @@
               "type": "integer",
               "format": "int64"
             },
-            "description": "Minimum swap size in **lamports**, not decimal SOL (1 SOL = 1,000,000,000 lamports). The server parses this as a 64-bit unsigned integer, so a decimal value is rejected: `min_lamports=20000.5` returns HTTP 400 `Failed to deserialize query string: min_lamports: invalid digit found in string`. And `min_lamports=20000` means 20,000 lamports (0.00002 SOL), not 20,000 SOL."
+            "description": "Minimum swap size in **lamports**, an integer (1 SOL = 1,000,000,000 lamports). A decimal value is rejected with HTTP 400. `min_lamports=20000` means 20,000 lamports (0.00002 SOL), not 20,000 SOL. Send either this or `min_sol`, not two that disagree."
           },
           {
             "name": "dex",
@@ -5044,6 +5118,15 @@
             }
           },
           {
+            "name": "min_sol",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number"
+            },
+            "description": "Minimum swap size in **whole SOL**, a decimal number (`min_sol=0.5` is half a SOL; 1 SOL = 1,000,000,000 lamports). Values of 1,000,000 or more are refused with HTTP 400 that names `min_lamports`, because they are almost certainly lamports sent to the old lamports-valued parameter. To filter in lamports, send `min_lamports` instead. If you send both and they disagree, the request is refused with HTTP 400."
+          },
+          {
             "name": "min_lamports",
             "in": "query",
             "required": false,
@@ -5051,7 +5134,7 @@
               "type": "integer",
               "format": "int64"
             },
-            "description": "Minimum swap size in **lamports**, not decimal SOL (1 SOL = 1,000,000,000 lamports). The server parses this as a 64-bit unsigned integer, so a decimal value is rejected: `min_lamports=20000.5` returns HTTP 400 `Failed to deserialize query string: min_lamports: invalid digit found in string`. And `min_lamports=20000` means 20,000 lamports (0.00002 SOL), not 20,000 SOL."
+            "description": "Minimum swap size in **lamports**, an integer (1 SOL = 1,000,000,000 lamports). A decimal value is rejected with HTTP 400. `min_lamports=20000` means 20,000 lamports (0.00002 SOL), not 20,000 SOL. Send either this or `min_sol`, not two that disagree."
           },
           {
             "name": "dex",
@@ -5110,22 +5193,31 @@
     "/swaps/whale": {
       "get": {
         "summary": "Whale swaps (above threshold)",
-        "description": "Returns recent swaps with `sol_amount_lamports` above a threshold (default 10 SOL).",
+        "description": "Returns recent swaps whose size is above a threshold (default 10 SOL). Set the threshold with `min_sol` (whole SOL) or `min_lamports`.",
         "operationId": "listWhaleSwaps",
         "tags": [
           "Swaps"
         ],
         "parameters": [
           {
+            "name": "min_sol",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "default": 10
+            },
+            "description": "Minimum swap size in **whole SOL**, a decimal number (`min_sol=0.5` is half a SOL; 1 SOL = 1,000,000,000 lamports). Values of 1,000,000 or more are refused with HTTP 400 that names `min_lamports`, because they are almost certainly lamports sent to the old lamports-valued parameter. To filter in lamports, send `min_lamports` instead. If you send both and they disagree, the request is refused with HTTP 400. Default: 10 SOL when neither is sent."
+          },
+          {
             "name": "min_lamports",
             "in": "query",
             "required": false,
             "schema": {
               "type": "integer",
-              "default": 10000000000,
               "format": "int64"
             },
-            "description": "Minimum swap size in **lamports**, not decimal SOL (1 SOL = 1,000,000,000 lamports). The server parses this as a 64-bit unsigned integer, so a decimal value is rejected: `min_lamports=20000.5` returns HTTP 400 `Failed to deserialize query string: min_lamports: invalid digit found in string`. And `min_lamports=20000` means 20,000 lamports (0.00002 SOL), not 20,000 SOL."
+            "description": "Minimum swap size in **lamports**, an integer (1 SOL = 1,000,000,000 lamports). A decimal value is rejected with HTTP 400. `min_lamports=20000` means 20,000 lamports (0.00002 SOL), not 20,000 SOL. Send either this or `min_sol`, not two that disagree."
           },
           {
             "name": "token",
@@ -5145,6 +5237,16 @@
               "minimum": 1,
               "maximum": 1000
             }
+          },
+          {
+            "name": "since_ms",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "Only swaps newer than this Unix epoch millisecond time. The response echoes the bound it applied as `since_ms`."
           }
         ],
         "responses": {
@@ -5164,7 +5266,7 @@
     "/swaps/{signature}": {
       "get": {
         "summary": "Swaps of one transaction, by signature",
-        "description": "Look up the swaps emitted by a specific Solana transaction.\n\nA signature names a *transaction*, and a transaction can hold more than one swap (a multi-hop route, or swaps on several venues), so the response is an envelope: `swaps` holds every swap of the transaction and `total` counts them. A transaction with one swap gives a one-element `swaps` array. The swaps are never paged, and they come back in a fixed order (see `swaps` in the response).\n\nThis route used to return one swap object with no envelope, which for a transaction with several swaps was one of them, chosen arbitrarily. See the [changelog](/changelog).",
+        "description": "Look up the swaps emitted by a specific Solana transaction.\n\nA signature names a *transaction*, and a transaction can hold more than one swap (a multi-hop route, or swaps on several venues), so the response is an envelope: `swaps` holds every swap of the transaction. A transaction with one swap gives a one-element `swaps` array. The swaps are never paged, and they come back in a fixed order (see `swaps` in the response).\n\nThis route used to return one swap object with no envelope, which for a transaction with several swaps was one of them, chosen arbitrarily. See the [changelog](/changelog).",
         "operationId": "getSwapBySignature",
         "tags": [
           "Swaps"
@@ -13107,7 +13209,7 @@
     "/rugs": {
       "get": {
         "summary": "Recent rugs (all venues)",
-        "description": "Most-recent liquidity-rug / drain events across **all venues**, newest first, over a **7-day rolling window**. Reads the `rug_detected` rows the rug classifier persists. `drained_pct` is a **0..1 fraction** (not a percentage) and `lp_sol_pulled` is **already in SOL** (lamports ÷ 1e9). The live-only `reason`/`graduated` fields are **not** on this REST shape — use the [`rugs` WebSocket room](/streaming/websocket#the-global-rugs-room) for those. **Requires an API key** (header `X-API-Key`, or `?api_key=` / `Authorization: Bearer`).",
+        "description": "Most-recent liquidity-rug / drain events across **all venues**, newest first, over a **7-day rolling window**. Reads the `rug_detected` rows the rug classifier persists. `drained_pct` is a **0..1 fraction** (not a percentage) and `lp_sol_pulled` is **whole SOL** (the same amount in lamports is `lp_sol_pulled_lamports`). The live-only `reason`/`graduated` fields are **not** on this REST shape — use the [`rugs` WebSocket room](/streaming/websocket#the-global-rugs-room) for those. **Requires an API key** (header `X-API-Key`, or `?api_key=` / `Authorization: Bearer`).",
         "operationId": "getRecentRugs",
         "tags": [
           "Rugs"
@@ -13188,7 +13290,12 @@
                           },
                           "lp_sol_pulled": {
                             "type": "number",
-                            "description": "SOL liquidity removed, **already in SOL** (the raw `lamports` value is divided by `1e9` for you — do **not** divide again)."
+                            "description": "SOL liquidity removed, in **whole SOL** (a float; do **not** divide by 1e9)."
+                          },
+                          "lp_sol_pulled_lamports": {
+                            "type": "integer",
+                            "format": "int64",
+                            "description": "The same amount in **lamports** (a u64 integer): `lp_sol_pulled` times 1e9."
                           },
                           "signature": {
                             "type": "string",
@@ -13317,7 +13424,12 @@
                           },
                           "lp_sol_pulled": {
                             "type": "number",
-                            "description": "SOL liquidity removed, **already in SOL** (the raw `lamports` value is divided by `1e9` for you — do **not** divide again)."
+                            "description": "SOL liquidity removed, in **whole SOL** (a float; do **not** divide by 1e9)."
+                          },
+                          "lp_sol_pulled_lamports": {
+                            "type": "integer",
+                            "format": "int64",
+                            "description": "The same amount in **lamports** (a u64 integer): `lp_sol_pulled` times 1e9."
                           },
                           "signature": {
                             "type": "string",

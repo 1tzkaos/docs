@@ -23,7 +23,7 @@ X-API-Key: ohlcv_live_sk_<your_key>
 | `protocols` | none | `[String!]!` |
 | `swaps`, `swap`, `swapsBySignature`, `trader`, `token`, `globalStats`, `whaleSwaps`, `swapsRange`, `traderSwaps`, `tokenSwaps`, `health` | the filters of the matching REST routes ([`/swaps`](/api-reference), [`/swaps/range`](/api-reference), `/stats/trader`, and so on); introspect the schema for the exact arguments | the REST route's fields, in camelCase |
 
-A `GqlCandle` has `timestamp`, `pairAddress`, `tokenAddress`, `baseMint`, `timeframe`, `open`, `high`, `low`, `close`, `volumeLamports`, `volumeTokenAtomic`, `tradeCount`, `buyCount`, `sellCount`, `uniqueTraders`, `stale` and `pricedAt`: the fields of [`GET /api/v1/candles`](/api-reference), with the same values and units, in GraphQL's camelCase (`volumeLamports` is REST's `volume_lamports`, and `volumeTokenAtomic` is REST's `volume_token_atomic`).
+A `GqlCandle` has `timestamp`, `pairAddress`, `tokenAddress`, `baseMint`, `timeframe`, `open`, `high`, `low`, `close`, `volumeSol`, `volumeLamports`, `volumeTokenAtomic`, `tradeCount`, `buyCount`, `sellCount`, `uniqueTraders`, `stale` and `pricedAt`: the fields of [`GET /api/v1/candles`](/api-reference), with the same values and units, in GraphQL's camelCase. The volume fields are `volumeSol` (`Float`, whole SOL: do not divide by 1e9; `volume_sol` in REST), `volumeLamports` (`Lamports`, a u64 as a JSON number; `volume_lamports`) and `volumeTokenAtomic` (`String`, the token's atomic units as a decimal string; `volume_token_atomic`). `volumeSol` and `volumeLamports` are `null` on a candle priced in the pool's quote token. The old `volumeToken` field is removed.
 
 `stale` and `pricedAt` describe the pool's price, the same on every candle of the answer: `stale` is `true` when the pool's last priced trade is more than 600 seconds old, or there is none in the last hour, and `pricedAt` is that trade's time (RFC 3339, `null` if none in the last hour). Both are `null` when you pass `end`. See [Stale prices](/concepts/swap-event-ohlcv#stale-prices).
 
@@ -31,7 +31,24 @@ A request reads at most about **10,000 candles in total**. That's the sum of `li
 
 Swaps rows share that ceiling at a higher price: a request may ask for at most **1,500 swaps rows in total** (the sum of `limit` over every swaps list field, aliases included), and each of `trader`, `token`, `swap`, `swapsBySignature` and `globalStats` counts as a fixed 25 of the same budget. The REST limits apply as they do there (for example `swapsRange` windows and the 1,000-row page).
 
-`whaleSwaps` returns the largest swaps by SOL value. Pass `sinceMs` (Unix milliseconds, the REST `since_ms`) to set the start, or `sinceMs: 0` for the all-time size ranking. On a free key a `sinceMs` older than the history window, and `0`, are refused with `HISTORY_WINDOW_EXCEEDED`, as on REST. `minSol` is in lamports (the default is 10 SOL, `10000000000`).
+`whaleSwaps` returns the largest swaps by SOL value. Pass `sinceMs` (Unix milliseconds, the REST `since_ms`) to set the start, or `sinceMs: 0` for the all-time size ranking. On a free key a `sinceMs` older than the history window, and `0`, are refused with `HISTORY_WINDOW_EXCEEDED`, as on REST. The size threshold is `minSol` (`Float`, whole SOL, default `10`) or `minLamports` (`Lamports`).
+
+### Swaps: units, filters and paging
+
+The swap amounts carry their unit in the name. `Lamports` is a u64 sent as a JSON number; a name ending `Atomic` is a `String` (a u64 can exceed 2^53); a name with `Sol` and no `Lamports` is a `Float` of whole SOL.
+
+| In `Swap` | Type | Meaning |
+| --- | --- | --- |
+| `solAmount`, `solAmountLamports` | `Float`, `Lamports` | Swap size in whole SOL and in lamports. `null` when the swap has no SOL leg. |
+| `tokenAmountAtomic`, `tokenAmountFormatted` | `String!`, `Float` | Token amount in atomic units, and in whole tokens. |
+| `virtualSolReserves`, `realSolReserves` (and `...Lamports`) | `Float`, `Lamports` | SOL reserves in whole SOL and in lamports. |
+| `virtualTokenReservesAtomic`, `realTokenReservesAtomic` | `String!` | Token reserves in atomic units. |
+| `feeLamports`, `creatorFeeLamports`, `cashbackLamports` | `Lamports` | Fees in lamports; `null` where unknown (not zero). |
+| `priceSol` | `Float` | The executed price, in SOL per whole token, decimal-adjusted. `null` when no price can be stated. |
+
+Removed (use the fields above): `tokenAmount`, `virtualTokenReserves`, `realTokenReserves`, `fee`, `creatorFee`, `cashback` and `pricePerToken`, and `totalCount` on `SwapConnection` and `swapsRange` (see Paging below). `SwapFilter` takes `minSol` and `maxSol` (`Float`, whole SOL) or `minLamports` and `maxLamports` (`Lamports`); a lamports value sent in `minSol` or `maxSol` is refused (`1000000` or more), and so are two spellings that disagree. `tokens`, `traders`, `pools`, `dexTypes`, `isBuy`, `startTime`, `endTime`, `startSlot` and `endSlot` are unchanged.
+
+**Paging.** `swaps` and `swapsRange` take `pagination: { limit: Int = 100, offset: Int = 0 }` and return a `SwapConnection` with `edges`, `pageInfo { hasNextPage hasPreviousPage }` and `windowStart`. `hasNextPage` is exact: the server reads one row past your `limit` and reports whether it exists. There is no total count: page until `hasNextPage` is `false`. The cursor routes `traderSwapsPage(wallet, limit, cursor)` and the REST `/swaps/trader/{wallet}` and `/swaps/token/{mint}` page by cursor, as before.
 
 ## Rate limits
 
@@ -53,7 +70,7 @@ query RecentCandles($pair: String!, $start: String!) {
     high
     low
     close
-    volumeLamports
+    volumeSol
     tradeCount
   }
 }
@@ -74,7 +91,7 @@ query Overview($pair: String!, $lastHour: String!, $lastDay: String!) {
   minute: candles(pairAddress: $pair, timeframe: "1m", start: $lastHour, limit: 60) {
     timestamp
     close
-    volumeLamports
+    volumeSol
   }
   hourly: candles(pairAddress: $pair, timeframe: "1h", start: $lastDay, limit: 24) {
     timestamp

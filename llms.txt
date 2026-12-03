@@ -23,7 +23,7 @@
 ### OHLCV
 - [GET /api/v1/candles](https://docs.dexploit.dev/api-reference/openapi/get/api/v1/candles): historical candles
 - [GET /api/v1/candles/latest](https://docs.dexploit.dev/api-reference/openapi/get/api/v1/candles/latest): newest per timeframe
-- [GET /api/v1/pairs](https://docs.dexploit.dev/api-reference/openapi/get/api/v1/pairs): liquidity pools (Pair.recent_volume_sol is decimal SOL, already /1e9; candle volume is volume_lamports)
+- [GET /api/v1/pairs](https://docs.dexploit.dev/api-reference/openapi/get/api/v1/pairs): liquidity pools (Pair.recent_volume_sol is decimal SOL, already /1e9; candle volume_sol is whole SOL too, with volume_lamports beside it)
 - [GET /api/v1/protocols](https://docs.dexploit.dev/api-reference/openapi/get/api/v1/protocols): supported DEXes (PUBLIC — no API key)
 - [GET /api/v1/stats](https://docs.dexploit.dev/api-reference/openapi/get/api/v1/stats): aggregate platform stats (PUBLIC — no API key)
 - [GET /api/v1/top-movers](https://docs.dexploit.dev/api-reference/openapi/get/api/v1/top-movers): top gainers/losers per timeframe
@@ -110,7 +110,7 @@ Cost-basis PnL. `pnl_mode=raw|strict|adjusted` (default adjusted). All `*_sol` a
 - [GET /v2/pnl/leaderboard/kols/date](https://docs.dexploit.dev/api-reference/openapi/get/v2/pnl/leaderboard/kols/date): top KOLs by realized on one UTC day (win_rate/trade_count omitted)
 
 ### Rugs
-- [GET /rugs](https://docs.dexploit.dev/api-reference/openapi/get/rugs): recent liquidity-rug / drain events across all venues (7-day window; drained_pct is 0..1, lp_sol_pulled is whole SOL (WS frames carry lp_sol_pulled_lamports); reason/graduated are WS-only); requires X-API-Key
+- [GET /rugs](https://docs.dexploit.dev/api-reference/openapi/get/rugs): recent liquidity-rug / drain events across all venues (7-day window; drained_pct is 0..1, lp_sol_pulled is whole SOL, with lp_sol_pulled_lamports beside it; reason/graduated are WS-only); requires X-API-Key
 - [GET /tokens/{mint}/rugs](https://docs.dexploit.dev/api-reference/openapi/get/tokens/{mint}/rugs): rug history for one mint (newest first; malformed mint → 400); requires X-API-Key
 
 ### Pump lifecycle

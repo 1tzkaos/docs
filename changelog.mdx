@@ -3,27 +3,53 @@ title: "Changelog"
 description: "Changes to the Dexploit API that affect your client, newest first."
 ---
 
-<Update label="2026-12-02" description="Changed: amount fields now carry their unit in the name">
-**Changed.** Amount fields on candles and swaps are renamed so the name says the unit. This is a one-step rename: the old names are removed in the same release, with no overlap period, no deprecation window and no `Sunset` header. Update your client before you move to this release; the values are unchanged except as noted.
+<Update label="2026-12-02" description="Changed: amount fields now carry their unit in the name. Removed: result counts. Fixed: hasNextPage">
+**Changed.** Amount fields on candles and swaps now say their unit in the name. This is a one-step change: the old names are removed in the same release, with no overlap period, no deprecation window and no `Sunset` header. Update your client before you move to this release.
 
-The rule: `*_lamports` is a u64 integer in lamports; `*_atomic` is a u64 in the token's atomic units, sent as a **decimal string** (a u64 can exceed 2^53); a name with `sol` and no `lamports` is whole SOL; `*_ui` is a whole-token number; `price_sol` is SOL per whole token.
+The rule: a name with `sol` and no `lamports` is **whole SOL**, a float, so you never divide it by 1e9; `*_lamports` is a u64 integer in lamports (a JSON number); `*_atomic` is a u64 in the token's atomic units, sent as a **decimal string** (a u64 can exceed 2^53); `price_sol` is SOL per whole token. A SOL-valued field with no SOL value (a swap with no SOL leg, a price of 0, unknown token decimals) is `null`, never `0`.
 
-| Old name | New name | Notes |
-| --- | --- | --- |
-| `volume_sol` (candles) | `volume_lamports` | Candles, `/candles/latest`, `/chart`, `/price/history` and its range sum, GraphQL `volumeLamports`, and `/ws/ohlcv`. Still lamports. Other endpoints' `volume_sol` fields (top movers, screener, trending, stats) were already whole SOL and keep their names. |
-| `volume_token` | `volume_token_atomic` | Now a decimal string. |
-| `sol_amount` | `sol_amount_lamports` | |
-| `token_amount` | `token_amount_atomic` | Now a decimal string. |
-| `virtual_sol_reserves`, `real_sol_reserves` | `virtual_sol_reserves_lamports`, `real_sol_reserves_lamports` | |
-| `virtual_token_reserves`, `real_token_reserves` | `virtual_token_reserves_atomic`, `real_token_reserves_atomic` | Now decimal strings. |
-| `fee`, `creator_fee`, `cashback` | `fee_lamports`, `creator_fee_lamports`, `cashback_lamports` | |
-| `price_per_token` | `price_sol` | **The unit changes.** The old field was lamports per atomic token unit; `price_sol` is SOL per whole token. Remove any `10 ** (quote_decimals - base_decimals)` scaling you applied to the old field. |
-| `min_sol`, `max_sol` (filters and query parameters) | `min_lamports`, `max_lamports` | REST, WebSocket, gRPC and GraphQL. Still lamports. |
-| `lp_sol_pulled` (WebSocket and alert frames) | `lp_sol_pulled_lamports` | `GET /rugs` keeps `lp_sol_pulled`, which was already whole SOL. |
+**The names that stay now carry whole SOL.** These fields keep their names, and their value changes from lamports to whole SOL. The lamports value moves to a new `*_lamports` field next to it:
 
-Where this applies: `/swaps`, `/swaps/range`, `/swaps/whale`, `/swaps/{signature}`, `/swaps/trader/{wallet}`, `/swaps/token/{mint}`, `/ws/swaps`, the gRPC swap stream and GraphQL `swaps`, plus the candle routes above.
+| Field (keeps its name) | Was | Now | The lamports value is now in |
+| --- | --- | --- | --- |
+| `sol_amount` (swaps) | lamports | whole SOL, or `null` | `sol_amount_lamports` |
+| `virtual_sol_reserves`, `real_sol_reserves` | lamports | whole SOL, or `null` | `virtual_sol_reserves_lamports`, `real_sol_reserves_lamports` |
+| `volume_sol` (candles, `/candles/latest`, `/chart`, `/price/history` and its range sum, `/ws/ohlcv`, the `price:{addr}:{tf}` WebSocket room) | lamports | whole SOL | `volume_lamports` |
+| `min_sol`, `max_sol` (filters and query parameters) | lamports | whole SOL | `min_lamports`, `max_lamports` |
+| `lp_sol_pulled` (WebSocket and alert frames; `GET /rugs` already had it) | lamports | whole SOL | `lp_sol_pulled_lamports` |
 
-**What breaks if you do not update:** a client that still reads `volume_sol`, `sol_amount` or `price_per_token` finds the field missing. A client that sends `min_sol` has the filter ignored or refused instead of applied.
+**Added:** `sol_amount_lamports`, `virtual_sol_reserves_lamports`, `real_sol_reserves_lamports`, `volume_lamports`, `lp_sol_pulled_lamports`, `token_amount_atomic`, `virtual_token_reserves_atomic`, `real_token_reserves_atomic`, `volume_token_atomic`, `fee_lamports`, `creator_fee_lamports`, `cashback_lamports`, `price_sol`, and `min_lamports` and `max_lamports` filters. In GraphQL: `solAmount`, `solAmountLamports`, `tokenAmountAtomic`, `volumeSol`, `volumeLamports`, `volumeTokenAtomic`, `priceSol` and the matching reserve and fee fields. In gRPC: `sol_amount` (24), `sol_amount_lamports` (21), `token_amount_atomic` (22), `price_sol` (23) on `UnifiedSwap`, and `min_lamports`, `max_lamports`, `min_sol`, `max_sol` on `SwapFilter`.
+
+**Removed:**
+
+| Removed | Use instead |
+| --- | --- |
+| `token_amount`, `volume_token`, `virtual_token_reserves`, `real_token_reserves` | `token_amount_atomic`, `volume_token_atomic`, `virtual_token_reserves_atomic`, `real_token_reserves_atomic` (decimal strings) |
+| `fee`, `creator_fee`, `cashback` | `fee_lamports`, `creator_fee_lamports`, `cashback_lamports` |
+| `price_per_token` on swaps (REST, WebSocket, gRPC, GraphQL `pricePerToken`) | `price_sol`. **The unit changes:** the old field was lamports per atomic token unit, and `price_sol` is SOL per whole token, already decimal-adjusted. Remove any `10 ** (quote_decimals - base_decimals)` scaling you applied to it. |
+| GraphQL `totalCount` on `SwapConnection` | `pageInfo.hasNextPage`. It was the length of the page, never a total. |
+| REST `total` on `/swaps`, `/swaps/range`, `/swaps/whale` and `/swaps/{signature}` | `swaps.length`. It was the length of the page, never a total. (`/pool-events` keeps its `total`.) |
+
+**Fixed.** GraphQL `pageInfo.hasNextPage` and REST `has_more` are now exact: the server reads one row past your `limit` and reports whether it exists. Page until it is `false`.
+
+**Also changed.**
+
+- **Stats totals in GraphQL** (`totalSolVolume` on trader and token stats, `totalVolumeSol`, `totalVolumeSolFormatted`) are `Float` in whole SOL, where they were strings. REST stats are unchanged.
+- **Price stream.** gRPC `PriceStream` `price` is SOL per whole token. A swap with no stateable price (a zero token amount, or unknown decimals) is skipped, never sent as a raw lamports-per-atom ratio.
+- **Size filters.** On `/swaps`, `/swaps/range` and `/swaps/whale`, `min_sol` takes whole SOL (`min_sol=0.5`) and `min_lamports` takes an integer. A `min_sol` of 1,000,000 or more is refused with HTTP 400 that names `min_lamports`; two spellings that disagree are refused too. On the WebSocket a refused filter gets an `INVALID_MESSAGE` frame and the connection closes with code 1008. In GraphQL `SwapFilter`, `minLamports` and `maxLamports` are `Lamports`, and a lamports value in `minSol` or `maxSol` is rejected. `whaleSwaps` takes `minSol` (default 10) or `minLamports`.
+- **Responses** of `/swaps`, `/swaps/range` and `/swaps/whale` are `{swaps, has_more, price_semantics}` (plus `since_ms` on `/swaps/whale` and, with a start time, `/swaps/range`).
+
+Where this applies: `/swaps`, `/swaps/range`, `/swaps/whale`, `/swaps/{signature}`, `/swaps/trader/{wallet}`, `/swaps/token/{mint}`, `/ws/swaps`, the gRPC swap stream and GraphQL `swaps`, plus the candle routes, `/rugs`, the `rugs` room and `pool_event` frames.
+
+**What breaks if you do not update:**
+
+- **A client that still divides `volume_sol`, `sol_amount` or `*_sol_reserves` by 1e9.** Those fields now hold whole SOL, so the result is 1e-9 of the true value. This does not error: update it first.
+- **A client that sends `min_sol` in lamports.** A value of 1,000,000 or more gets HTTP 400 (a closed WebSocket); a smaller one is read as that many SOL, a much stricter filter than you meant.
+- **A client that reads a removed field** (`token_amount`, `volume_token`, `virtual_token_reserves`, `real_token_reserves`, `fee`, `creator_fee`, `cashback`, `price_per_token`) finds it missing.
+- **A client that reads `price_per_token`** and scaled it by `10 ** (quote_decimals - base_decimals)` now reads a missing field. Read `price_sol` and do not scale it.
+- **A client that reads GraphQL `totalCount` or REST `total`** on the swaps routes finds it missing. Use the page length and `hasNextPage` / `has_more`.
+- **A GraphQL client that treated `totalSolVolume` as a string** now gets a number.
+- **A gRPC client built from the old proto** misses the new fields. Its `min_sol` / `max_sol` (field numbers 5 and 6) are ignored, so its size filter is off. Regenerate from the new proto.
 </Update>
 
 <Update label="2026-11-19" description="Added: quote side of each pool on GET /api/v1/pairs">
