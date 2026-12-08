@@ -114,7 +114,7 @@ Cost-basis PnL. `pnl_mode=raw|strict|adjusted` (default adjusted). All `*_sol` a
 - [GET /tokens/{mint}/rugs](https://docs.dexploit.dev/api-reference/openapi/get/tokens/{mint}/rugs): rug history for one mint (newest first; malformed mint → 400); requires X-API-Key
 
 ### Pump lifecycle
-- [GET /pump-lifecycle](https://docs.dexploit.dev/api-reference/openapi/get/pump-lifecycle): lifecycle event poll for pump.fun and Meteora DBC; `venue` (`pumpfun`/`meteora_dbc`) narrows, default all, unknown → 400 invalid_filter:venue. Valid `status` values are ONLY `new`/`completing`/`graduating`/`migrated` — any other (incl. `graduated`/`rugged`) → 400 invalid_filter:status. (The `/ws/pump-lifecycle` socket was removed; use the swaps WS discovery rooms for a live push.)
+- [GET /pump-lifecycle](https://docs.dexploit.dev/api-reference/openapi/get/pump-lifecycle): lifecycle event poll for pump.fun and Meteora DBC; `venue` (`pumpfun`/`meteora_dbc`) narrows, default all, unknown → 400 invalid_filter:venue. Valid `status` values are ONLY `new`/`completing`/`graduating`/`migrated` (`migrated` = graduated: `pumpfun` to `pumpswap`, `meteora_dbc` to `meteora_damm_v2`) — any other (incl. `graduated`/`rugged`) → 400 invalid_filter:status. (The `/ws/pump-lifecycle` socket was removed; use the swaps WS discovery rooms for a live push.)
 
 ### Account
 - [GET /credits](https://docs.dexploit.dev/api-reference/openapi/get/credits): RPS-tier usage snapshot
