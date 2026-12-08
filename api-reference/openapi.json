@@ -7356,7 +7356,7 @@
     "/tokens/multi/graduated": {
       "get": {
         "summary": "Bonding-curve tokens that graduated",
-        "description": "Mints from pump.fun and Meteora DBC (`meteora_dbc`) with a `graduated` event in `pump_lifecycle_events`, sorted by graduation timestamp DESC. A `pumpfun` mint graduates to `pumpswap` and a `meteora_dbc` mint to `meteora_damm_v2`.\n\nEvery curve venue is included by default. Pass `venue` to narrow the list to one (for example `?venue=pumpfun`); each row carries the `venue` it graduated from. An unknown `venue` returns **HTTP 400** `INVALID_PARAM`.",
+        "description": "Mints from pump.fun and Meteora DBC (`meteora_dbc`) with a `graduated` event in `pump_lifecycle_events`, sorted by graduation timestamp DESC. A `pumpfun` mint graduates to `pumpswap` and a `meteora_dbc` mint to `meteora_damm_v2` (or `meteora_pools` for a legacy DAMM v1 migration); the row's `dex` names the destination.\n\nEvery curve venue is included by default. Pass `venue` to narrow the list to one (for example `?venue=pumpfun`); each row carries the `venue` it graduated from. An unknown `venue` returns **HTTP 400** `INVALID_PARAM`.",
         "operationId": "listTokensGraduated",
         "tags": [
           "Tokens"
@@ -9216,7 +9216,7 @@
     "/pump-lifecycle": {
       "get": {
         "summary": "Bonding-curve token lifecycle events",
-        "description": "Stream of mint-create / bonding-progress / graduation events for bonding-curve tokens on pump.fun and Meteora DBC (`meteora_dbc`). Filter by lifecycle `status`; pass `venue` to narrow to one curve venue (for example `?venue=pumpfun`), otherwise every venue is returned. An unknown `venue` returns **HTTP 400** `{\"error\":\"invalid_filter:venue:<value>\"}`. The **only valid values** are `new` (recent mints), `completing` / `graduating` (bonding curve near 100%), and `migrated` (graduated off its curve: a `pumpfun` mint to `pumpswap`, a `meteora_dbc` mint to `meteora_damm_v2`). Any other value — including `graduated` or `rugged` — returns **HTTP 400** `{\"error\":\"invalid_filter:status:<value>\"}`.\n\nFor a real-time push of these events, join the `latest` / `graduating` / `graduated` discovery rooms on the main [WebSocket: swaps](/streaming/websocket) feed.",
+        "description": "Stream of mint-create / bonding-progress / graduation events for bonding-curve tokens on pump.fun and Meteora DBC (`meteora_dbc`). Filter by lifecycle `status`; pass `venue` to narrow to one curve venue (for example `?venue=pumpfun`), otherwise every venue is returned. An unknown `venue` returns **HTTP 400** `{\"error\":\"invalid_filter:venue:<value>\"}`. The **only valid values** are `new` (recent mints), `completing` / `graduating` (bonding curve near 100%), and `migrated` (graduated off its curve: a `pumpfun` mint to `pumpswap`, a `meteora_dbc` mint to `meteora_damm_v2` (or `meteora_pools` for a legacy DAMM v1 migration); the row's `dex` names the destination). Any other value — including `graduated` or `rugged` — returns **HTTP 400** `{\"error\":\"invalid_filter:status:<value>\"}`.\n\nFor a real-time push of these events, join the `latest` / `graduating` / `graduated` discovery rooms on the main [WebSocket: swaps](/streaming/websocket) feed.",
         "operationId": "listPumpLifecycle",
         "tags": [
           "Pump lifecycle"
@@ -9236,7 +9236,7 @@
               ],
               "default": "new"
             },
-            "description": "Lifecycle phase. `new` = recent mints; `completing` / `graduating` = bonding curve near 100%; `migrated` = already graduated off its curve (a `pumpfun` mint to `pumpswap`, a `meteora_dbc` mint to `meteora_damm_v2`); combine with `venue` to pick one. Any other value → 400 `invalid_filter:status:<value>`."
+            "description": "Lifecycle phase. `new` = recent mints; `completing` / `graduating` = bonding curve near 100%; `migrated` = already graduated off its curve (a `pumpfun` mint to `pumpswap`, a `meteora_dbc` mint to `meteora_damm_v2` or `meteora_pools`); combine with `venue` to pick one. Any other value → 400 `invalid_filter:status:<value>`."
           },
           {
             "name": "limit",
