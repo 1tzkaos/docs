@@ -106,23 +106,24 @@ When you go over your tier's limit you get HTTP 429 with `code: "RATE_LIMIT_EXCE
 
 ## Free-tier monthly cap and history window
 
-While `monthly_enforced` is `true` in [`/credits`](#inspecting-your-usage), a Free key that has used its 10,000 requests for the calendar month gets HTTP 429 with `code: "MONTHLY_QUOTA_EXCEEDED"`. The error carries `error.limit`, `error.used` and `error.reset_at`, where `reset_at` is an RFC 3339 timestamp, 00:00 UTC on the 1st (for example `"2026-11-01T00:00:00Z"`). Retrying sooner will not help; wait for the reset or upgrade.
+While `monthly_enforced` is `true` in [`/credits`](#inspecting-your-usage), a Free key that has used its 10,000 requests for the calendar month gets HTTP 429 with `code: "MONTHLY_QUOTA_EXCEEDED"`. The error carries `error.limit`, `error.used`, `error.reset_at` and `error.upgrade_url`, where `reset_at` is an RFC 3339 timestamp, 00:00 UTC on the 1st (for example `"2026-11-01T00:00:00Z"`) and `upgrade_url` is the pricing page. The message reads `You've used this month's 10,000 free requests. They reset at <reset_at>. The Developer plan has no monthly cap: <upgrade_url>`. Retrying sooner will not help; wait for the reset or upgrade. Match on `code`, not on the message text.
 
-A Free key whose request **names a time** older than 14 days gets HTTP 403 with `code: "HISTORY_WINDOW_EXCEEDED"`. The time can be a `start`/`end`, `from`/`to`, `timestamp`, `start_time`/`end_time`, `since_ms`, `before`, a pagination `cursor`, or a swap looked up by a signature older than that. The error carries `error.oldest_allowed` (RFC 3339 UTC, the earliest time the key may request) and `error.window_days`:
+A Free key whose request **names a time** older than 14 days gets HTTP 403 with `code: "HISTORY_WINDOW_EXCEEDED"`. The time can be a `start`/`end`, `from`/`to`, `timestamp`, `start_time`/`end_time`, `since_ms`, `before`, a pagination `cursor`, or a swap looked up by a signature older than that. The error carries `error.oldest_allowed` (RFC 3339 UTC, the earliest time the key may request), `error.window_days` and `error.upgrade_url` (the pricing page):
 
 ```json
 {
   "success": false,
   "error": {
     "code": "HISTORY_WINDOW_EXCEEDED",
-    "message": "The free tier serves the last 14 days of history. The oldest time you can request is 2026-09-29T04:36:31.845Z.",
+    "message": "The free plan serves the last 14 days of history. The oldest time you can request is 2026-09-29T04:36:31.845Z. The Developer plan has full history: https://dexploit.dev/pricing?utm_source=api&utm_medium=error&utm_campaign=history-window",
     "oldest_allowed": "2026-09-29T04:36:31.845Z",
-    "window_days": 14
+    "window_days": 14,
+    "upgrade_url": "https://dexploit.dev/pricing?utm_source=api&utm_medium=error&utm_campaign=history-window"
   }
 }
 ```
 
-A GraphQL `candles` query returns the same three keys (`code`, `oldest_allowed`, `window_days`) in `errors[].extensions`.
+A GraphQL query returns the same keys (`code`, `oldest_allowed`, `window_days`, `upgrade_url`) in `errors[].extensions`, with the same text in `errors[].message`. `upgrade_url` appears only on these two codes.
 
 A candles request (REST or GraphQL) that names no `start`, or an actor chart (such as `/holders/chart/{token}`) that names no `from`, is not refused. Its range begins no earlier than the window, so a Free key gets the last 14 days at most, and fewer rows than `limit` on candles when the default range is longer.
 
@@ -211,8 +212,8 @@ If a refresh fails or times out, the `/stats/trader` and `/swaps/trader` routes 
 | `UNAUTHORIZED` | 401 | Key missing, malformed, or revoked. | Generate a new key in the dashboard. |
 | `FORBIDDEN` | 403 | Authenticated, but not allowed. | Check your tier; some endpoints require Pro or Enterprise. |
 | `RATE_LIMIT_EXCEEDED` | 429 | Over your tier's per-second limit. | Wait the `Retry-After` seconds (1) and retry. |
-| `MONTHLY_QUOTA_EXCEEDED` | 429 | Free tier: the 10,000-requests-per-month cap is used up. | Wait for the reset time in the response, or upgrade. |
-| `HISTORY_WINDOW_EXCEEDED` | 403 | Free tier: the request names a time older than 14 days. | Use a time on or after `oldest_allowed`, or upgrade. |
+| `MONTHLY_QUOTA_EXCEEDED` | 429 | Free tier: the 10,000-requests-per-month cap is used up. | Wait for the reset time in the response, or upgrade (`upgrade_url`). |
+| `HISTORY_WINDOW_EXCEEDED` | 403 | Free tier: the request names a time older than 14 days. | Use a time on or after `oldest_allowed`, or upgrade (`upgrade_url`). |
 | `RATE_LIMITED` | 429 | The edge's own limits: more than 500 requests per second on one key, or too many attempts on an authentication endpoint. | Back off and retry. On a 429, branch on the status, since both codes mean "slow down". |
 | `INVALID_PARAM` | 400 | One of your query params is wrong. | See `error.message`. The most common cause is sending `mint` to `/candles` — use `pair_address`. |
 | `MISSING_PARAM` | 400 | A required param is absent. | Add it. |

@@ -118,6 +118,8 @@ curl -X POST -H 'X-API-Key: ohlcv_live_sk_<your_key>' \
 
 An error inside a well-formed query comes back as HTTP `200` with the GraphQL `errors` array. A request body that is not valid JSON is rejected before it runs, with HTTP `400` and the REST [error envelope](/concepts/quotas-errors#response-envelope) (`INVALID_PARAM`).
 
+The two free-tier refusals, `MONTHLY_QUOTA_EXCEEDED` and `HISTORY_WINDOW_EXCEEDED`, carry the same message as the REST body in `errors[].message` and the pricing link in `errors[].extensions.upgrade_url`, next to `code` and the code's own fields ([details](/concepts/quotas-errors#free-tier-monthly-cap-and-history-window)). No other error has `upgrade_url`. Match on `code`, not on the message text.
+
 `trader { stats }` reads the same per-wallet copy as `GET /stats/trader/{wallet}`. When that copy is past its refresh age the HTTP response carries `X-Cache: stale`; see [Stale responses](/concepts/quotas-errors#stale-responses).
 
 ## When to use GraphQL vs REST
