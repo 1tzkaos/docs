@@ -1838,7 +1838,7 @@
             "properties": {
               "bonding_pct": {
                 "type": "number",
-                "description": "0.0–100.0. `pumpfun`: real_sol_reserves / 85 SOL × 100. `meteora_dbc`: how full the curve is, from its `completing` events."
+                "description": "0.0–100.0. `pumpfun`: real_sol_reserves / 85 SOL × 100. `meteora_dbc`: `100`, because a token is listed only once its curve has filled and is waiting to migrate."
               },
               "venue": {
                 "type": "string",
@@ -7297,7 +7297,7 @@
     "/tokens/multi/graduating": {
       "get": {
         "summary": "Bonding-curve tokens close to graduation",
-        "description": "Active bonding curves on pump.fun and Meteora DBC (`meteora_dbc`) with `bonding_pct >= 80` that have NOT yet emitted a `graduated` lifecycle event. Sorted by `bonding_pct DESC`. Useful for tracking tokens close to migration.\n\nEvery curve venue is included by default. Pass `venue` to narrow the list to one (for example `?venue=pumpfun`); each row carries its `venue`. An unknown `venue` returns **HTTP 400** `INVALID_PARAM`.",
+        "description": "Bonding curves on pump.fun and Meteora DBC (`meteora_dbc`) with `bonding_pct >= 80` that have NOT yet emitted a `graduated` lifecycle event, from the last 24 hours of activity. Sorted by `bonding_pct DESC`. Useful for tracking tokens close to migration.\n\nA `pumpfun` token is listed once its curve has traded in the last 24 hours and holds at least 80% of the 85 SOL graduation threshold. A `meteora_dbc` token is listed once its curve has filled (a `completing` event in the last 24 hours), so its `bonding_pct` is `100`, until it migrates.\n\nEvery curve venue is included by default. Pass `venue` to narrow the list to one (for example `?venue=pumpfun`); each row carries its `venue`. An unknown `venue` returns **HTTP 400** `INVALID_PARAM`.",
         "operationId": "listTokensGraduating",
         "tags": [
           "Tokens"
@@ -7356,7 +7356,7 @@
     "/tokens/multi/graduated": {
       "get": {
         "summary": "Bonding-curve tokens that graduated",
-        "description": "Mints from pump.fun and Meteora DBC (`meteora_dbc`) with a `graduated` event in `pump_lifecycle_events`, sorted by graduation timestamp DESC. A `pumpfun` mint graduates to `pumpswap` and a `meteora_dbc` mint to `meteora_damm_v2` (or `meteora_pools` for a legacy DAMM v1 migration); the row's `dex` names the destination.\n\nEvery curve venue is included by default. Pass `venue` to narrow the list to one (for example `?venue=pumpfun`); each row carries the `venue` it graduated from. An unknown `venue` returns **HTTP 400** `INVALID_PARAM`.",
+        "description": "Mints from pump.fun and Meteora DBC (`meteora_dbc`) with a `graduated` event in `pump_lifecycle_events`, sorted by graduation timestamp DESC. A `pumpfun` mint graduates to `pumpswap` and a `meteora_dbc` mint to a Meteora DAMM pool (`meteora_damm_v2`, or `meteora_pools` for a legacy DAMM v1 migration). A row does not name the destination pool: it carries the token, `graduated_at` and `venue` (the curve it left).\n\nEvery curve venue is included by default. Pass `venue` to narrow the list to one (for example `?venue=pumpfun`); each row carries the `venue` it graduated from. An unknown `venue` returns **HTTP 400** `INVALID_PARAM`.",
         "operationId": "listTokensGraduated",
         "tags": [
           "Tokens"
