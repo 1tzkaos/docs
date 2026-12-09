@@ -238,6 +238,129 @@ Full error catalog: see [Quotas & errors](/concepts/quotas-errors#error-codes).
 # changelog
 
 
+<Update label="2026-12-09" description="Breaking: every amount name now says its unit">
+Amount fields in the Dexploit API now say what unit they are in. A name ending in `_lamports` is a count of lamports. A name ending in `_atomic` is a value in raw token units. A name with `sol` and no `lamports` is a whole-SOL number. This applies to REST, WebSocket, gRPC and GraphQL, so the same naming rule holds on every surface. The exact types differ by surface; see Conventions.
+
+This is a one-step change. When it ships, the old field names stop working. There is no period where both the old and new names work, so nothing serves the new names before the switch. Update your client at the switch: the old names stop working at 2026-12-09. Two names, `sol_amount` and `volume_sol`, keep their spelling but change unit, so you can make a client ready early by checking for the new `sol_amount_lamports` or `volume_lamports` key and reading the new shape when it appears.
+
+## What you need to do
+
+- Rename the fields you read, using the tables below. Examples: `token_amount` is now `token_amount_atomic`, `volume_token` is now `volume_token_atomic`, `price_per_token` is now `price_sol`.
+- Stop dividing `sol_amount`, `volume_sol` and `lp_sol_pulled` by 1e9. They are whole SOL now. If you want lamports, read `sol_amount_lamports`, `volume_lamports` or `lp_sol_pulled_lamports`.
+- Check your size filters. `min_sol` and `max_sol` are whole SOL. For lamports, use `min_lamports` and `max_lamports`. A `min_sol` of 1,000,000 or more is refused with an error that names `min_lamports`.
+- Handle the new types: `*_atomic` values are strings in JSON and GraphQL, and SOL fields can be `null` (see the null rule below). If you use a typed client, note that several GraphQL fields changed type as well as unit.
+- gRPC and GraphQL users: regenerate your client from the new schema. Stop reading the REST `total` and GraphQL `totalCount` fields (see "Removed fields").
+
+## Conventions
+
+| Name pattern | Unit | REST and WebSocket | GraphQL | gRPC |
+|---|---|---|---|---|
+| `*_lamports` | lamports (1 SOL = 1,000,000,000) | integer | `Lamports` scalar (a JSON number) | uint64 |
+| `*_atomic` | raw token units | string | `String` | uint64 |
+| a name with `sol` and no `lamports` | whole SOL | float | `Float` | double |
+| `price_sol` | SOL per whole token | float | `Float` | double |
+
+## REST
+
+| Old name | New name | Unit/type | Notes |
+|---|---|---|---|
+| `sol_amount` (lamports) | `sol_amount` | whole SOL, float or null | Same name, new unit. Stop dividing by 1e9. |
+| not available | `sol_amount_lamports` | lamports, integer or null | The lamports value of the same swap. |
+| `token_amount` | `token_amount_atomic` | raw token units, string | |
+| `price_per_token` | `price_sol` | SOL per whole token, float or null | See the null rule for when it is null. |
+| `virtual_sol_reserves`, `real_sol_reserves` (lamports) | same names | whole SOL, float or null | Same names, new unit. Each also has a `_lamports` twin (`virtual_sol_reserves_lamports`, `real_sol_reserves_lamports`, integer or null). |
+| `virtual_token_reserves`, `real_token_reserves` | `virtual_token_reserves_atomic`, `real_token_reserves_atomic` | raw token units, string | |
+| `fee`, `creator_fee`, `cashback` | `fee_lamports`, `creator_fee_lamports`, `cashback_lamports` | lamports, integer or null | |
+| `volume_sol` on `/candles` and `/candles/latest` (lamports) | `volume_sol` | whole SOL, float | Same name, new unit. |
+| `volume_sol` on `/chart/{token}`, `/price/history`, `/price/history/timestamp`, `/price/history/range` (lamports) | `volume_sol` | whole SOL, float | Same name, new unit. On `/price/history/range` it is the summed volume of the window. |
+| not available | `volume_lamports` | lamports, integer | Candle volume in lamports. Added on all of the candle routes above. |
+| `volume_token` | `volume_token_atomic` | raw token units, string | |
+| `min_sol` on `/swaps` and `/swaps/range` (lamports) | `min_sol` | whole SOL, float | Same name, new unit. 1,000,000 or more returns a 400 that names `min_lamports`. |
+| not available | `min_lamports` | lamports, integer | Integer alternative to `min_sol`. Sending both with different amounts returns a 400. |
+| `min_sol` on `/swaps/whale` (lamports) | `min_sol` (default 10) | whole SOL, float | Or use `min_lamports`. |
+| `lp_sol_pulled` on `/rugs` | `lp_sol_pulled` | whole SOL, float | Unchanged meaning on REST. New twin `lp_sol_pulled_lamports` (integer). |
+
+## WebSocket
+
+Swap frames from `/ws/swaps` (filter mode, and the `transaction:*` and `wallet:*` rooms) follow the same unit rules as REST. Their field set is the WebSocket one, not the REST one.
+
+| Old name | New name | Unit/type | Notes |
+|---|---|---|---|
+| `sol_amount` (lamports) | `sol_amount` | whole SOL, float or null | Same name, new unit. |
+| not available | `sol_amount_lamports` | lamports, integer or null | |
+| `token_amount` | `token_amount_atomic` | raw token units, string | |
+| not available | `price_sol` | SOL per whole token, float or null | New on WebSocket (computed as sol_amount / token_amount). Null when the swap has no SOL value. |
+| `virtual_sol_reserves`, `real_sol_reserves` (lamports) | same names | whole SOL, float or null | Same names, new unit. `_lamports` twins added. |
+| `virtual_token_reserves`, `real_token_reserves` | `virtual_token_reserves_atomic`, `real_token_reserves_atomic` | raw token units, string | |
+| `fee`, `creator_fee`, `cashback` | `fee_lamports`, `creator_fee_lamports`, `cashback_lamports` | lamports, integer or null | |
+| `volume_sol` in `price:{addr}:{tf}` frames on `/ws/swaps` and in every `/ws/ohlcv` candle frame (lamports) | `volume_sol` | whole SOL, float | Same name, new unit. |
+| not available | `volume_lamports` | lamports, integer | Same frames. |
+| `volume_token` | `volume_token_atomic` | raw token units, string | Same frames. |
+| `min_sol`, `max_sol` in a `subscribe` filter (lamports) | `min_sol`, `max_sol` | whole SOL, float | Same names, new unit. |
+| not available | `min_lamports`, `max_lamports` | lamports, integer | |
+| `lp_sol_pulled` on rug events (lamports) | `lp_sol_pulled` | whole SOL, float | Same name, new unit. This is a change on the WebSocket (REST `/rugs` already served whole SOL). Applies to the `rugs` room, rug events in `transaction:{mint}` rooms, and filter-mode `pool_event` frames. New `lp_sol_pulled_lamports` (integer). |
+
+A `subscribe` filter that is refused is answered with an `INVALID_MESSAGE` frame, and the connection is then closed with code 1008. It is never left running unfiltered. Refusal happens in filter mode, on a connection that has not joined any rooms. When the problem is a unit (an old lamports value in `min_sol` or `max_sol`, or the two spellings of one bound disagreeing), the close reason names `min_lamports`. A malformed filter closes with the reason "subscribe filter refused: reconnect with a valid filter".
+
+## Alerts
+
+| Old name | New name | Unit/type | Notes |
+|---|---|---|---|
+| `lp_sol_pulled` in a fired rug alert (the `/ws/alerts` `alert_fired` frame and the alert notification) (lamports) | `lp_sol_pulled` | whole SOL, float | Same name, new unit. New `lp_sol_pulled_lamports` (integer). |
+
+## gRPC
+
+Regenerate your client from the new proto. New fields are appended and the old field numbers are never reused.
+
+| Old name | New name | Unit/type | Notes |
+|---|---|---|---|
+| `UnifiedSwap.sol_amount` (field 11, lamports) | `sol_amount` (field 24) | whole SOL, optional double | Absent when the swap has no SOL value. A client built on the old proto no longer receives its old field. |
+| not available | `sol_amount_lamports` (field 21) | lamports, optional uint64 | |
+| `UnifiedSwap.token_amount` (field 12) | `token_amount_atomic` (field 22) | raw token units, uint64 | In gRPC this is a number, not a string. |
+| `UnifiedSwap.price_per_token` (field 13) | `price_sol` (field 23) | SOL per whole token, optional double | Absent when there is no price to state. |
+| `SwapFilter.min_sol`, `max_sol` (fields 5, 6, lamports) | `min_sol` (14), `max_sol` (15) | whole SOL, optional double | Fields 5 and 6 are reserved. An old client's 5 and 6 are ignored, so its filter is off until you regenerate. A value of 1,000,000 or more, or both spellings of one bound with different amounts, is answered `INVALID_ARGUMENT`. |
+| not available | `SwapFilter.min_lamports` (12), `max_lamports` (13) | lamports, optional uint64 | Same refusal rule as above. |
+| `PriceStream` `DexTransaction.price` | `price` | SOL per whole token | A swap with no statable price is skipped, never sent as a raw ratio. |
+
+The old fields 11, 12 and 13 on `UnifiedSwap` are reserved by number and name.
+
+## GraphQL
+
+| Old name | New name | Unit/type | Notes |
+|---|---|---|---|
+| `Swap.solAmount` (`String`, lamports) | `solAmount` | whole SOL, `Float` | Same name, new unit and type. |
+| not available | `solAmountLamports` | `Lamports` scalar | A JSON number. |
+| `tokenAmount` | `tokenAmountAtomic` | raw token units, `String!` | |
+| `pricePerToken` | `priceSol` | SOL per whole token, `Float` | |
+| `virtualSolReserves`, `realSolReserves` (`String`, lamports) | same names | whole SOL, `Float` | Same names, new unit and type. `...Lamports` twins added. |
+| `virtualTokenReserves`, `realTokenReserves` | `virtualTokenReservesAtomic`, `realTokenReservesAtomic` | raw token units, `String!` | |
+| `fee`, `creatorFee` (`String`, nullable) | `feeLamports`, `creatorFeeLamports` | `Lamports` scalar, nullable | |
+| not available | `cashbackLamports` | `Lamports` scalar, nullable | New. GraphQL had no `cashback` field before. |
+| `SwapFilter.minSol` (`Int`, lamports) | `minSol` | whole SOL, `Float` | Same name, new unit and type. A value of 1,000,000 or more is an error that names `minLamports`. |
+| not available | `SwapFilter.minLamports` | `Lamports` scalar | New. `minSol` and `minLamports` with different amounts is an error. |
+| `SwapFilter.maxSol` | `maxSol`, `maxLamports` | not supported | A request that sets either is refused. This was already true of `maxSol`. |
+| `whaleSwaps(minSol:)` (lamports, `Int`) | `minSol` (default 10), new `minLamports` | whole SOL `Float`; `Lamports` scalar | Same name, new unit and type. A `minSol` of 1,000,000 or more is refused, and so are a `minSol` and `minLamports` that disagree, as on the swaps filter. |
+| `candles.volumeSol` (lamports, `Float`) | `volumeSol` | whole SOL, `Float` | Same name and type, new unit. |
+| not available | `volumeLamports` | `Lamports` scalar | |
+| `volumeToken` (`Float`) | `volumeTokenAtomic` | raw token units, `String!` | |
+| `totalSolVolume`, `totalVolumeSol` (`String`) | same names | whole SOL, `Float` | Same names, new type. |
+
+## Null rule
+
+A SOL field with no SOL value is `null`, never `0`. Handle `null` before you do arithmetic on a SOL field. When it happens depends on the surface.
+
+- REST and WebSocket: the SOL fields are `null` on a native-only leg (a swap in a pool not quoted in SOL, with no SOL equivalent). A leg of such a pool that has a SOL equivalent keeps its SOL values.
+- GraphQL: the SOL fields are `null` on every swap of a non-SOL-quoted pool, whether or not it has a SOL equivalent.
+- gRPC: `sol_amount`, `sol_amount_lamports` and `price_sol` are absent where there is no SOL value. Absent means "no SOL value exists", not zero.
+- `price_sol` is also `null` (gRPC: absent) when the token's decimals are unknown or when the stored price is 0, not only on a native-only leg.
+- Native-denomination candles (`denomination=native`) return `volume_sol` and `volume_lamports` as `null` and carry no SOL or USD figure.
+
+## Removed fields
+
+- REST `total` on `/swaps`, `/swaps/range`, `/swaps/whale` and `/swaps/{signature}`. It was only the length of the returned page, never the number of matching swaps. Use the length of `swaps`. `/swaps/{signature}` returns every leg in one response. On the other three routes, page with `has_more`, which is exact. `/swaps/trader/{wallet}` still pages by `next_cursor`.
+- GraphQL `SwapConnection.totalCount`. Use `edges.length`. To page, use `pageInfo.hasNextPage`, which is exact.
+</Update>
+
 <Update label="2026-11-19" description="Added: quote side of each pool on GET /api/v1/pairs">
 **Added.** Each pair returned for a token now says what the pool is quoted in. A pool quoted in a token other than SOL used to read like an idle SOL pool, because its `recent_volume_sol` is `0`. Five keys are added to every `Pair`; existing keys are unchanged.
 
