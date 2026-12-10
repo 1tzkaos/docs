@@ -90,7 +90,7 @@
           },
           "recent_volume_sol": {
             "type": "number",
-            "description": "Volume in **decimal SOL** over a recent rolling window — already divided by 1e9. NOTE: unlike the candle `volume_sol` field (which is **lamports** despite the same suffix), this `/pairs` field is real SOL — do **not** divide by 1e9 again."
+            "description": "Volume in **decimal SOL** over a recent rolling window — already divided by 1e9. NOTE: unlike the candle `volume_sol` field (which is **lamports** despite the same suffix), this `/pairs` field is real SOL — do **not** divide by 1e9 again. A pool quoted in another token reads `0` here unless some of its trades could be valued in SOL; read `recent_volume_quote` for its real volume."
           },
           "status": {
             "type": "string",
@@ -100,6 +100,46 @@
               "trades_not_indexed"
             ],
             "description": "`migrated` on a pump.fun bonding-curve pair once its token has graduated to an AMM pool. `trades_not_indexed` when the token has graduated from pump.fun and its pool is known, but we hold no swaps for it yet: `recent_volume_sol` is 0 and there are no candles. It is temporary; once the swaps are indexed the pair shows `active`. `active` otherwise. A migrated pair is listed after the token's other pairs, so pick the first pair for charting."
+          },
+          "quote_mint": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The token this pool is quoted in: the wrapped-SOL mint (`So11111111111111111111111111111111111111112`) for a SOL pool, otherwise the quote token's mint (for example USDC). `null` on a `trades_not_indexed` pair, where nothing is known about the pool's quote side."
+          },
+          "quote_symbol": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Symbol of the quote token: `SOL`, `USDC` or `USDT`, otherwise the symbol we hold for that mint. `null` when we hold none (we never guess one), and on a `trades_not_indexed` pair."
+          },
+          "quote_kind": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "sol",
+              "token",
+              null
+            ],
+            "description": "`sol` for a pool quoted in SOL, `token` for a pool quoted in another token (a native pair). `null` on a `trades_not_indexed` pair."
+          },
+          "native_candles": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "`true` when we hold 1-minute candles for this pool priced in its quote token rather than in SOL. `false` for a SOL pool. `null` when this could not be read for this request, and on a `trades_not_indexed` pair."
+          },
+          "recent_volume_quote": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Volume over the same recent window as `recent_volume_sol`, in the quote token's **atomic units** (a decimal string, so a large sum stays exact). Only for a pool quoted in a token; `\"0\"` when it was idle. `null` for a SOL pool (read `recent_volume_sol`), when it could not be read, and on a `trades_not_indexed` pair."
           }
         }
       },
@@ -1802,7 +1842,11 @@
             "properties": {
               "bonding_pct": {
                 "type": "number",
-                "description": "0.0–100.0; pumpfun real_sol_reserves / 85 SOL × 100."
+                "description": "0.0–100.0. `pumpfun`: real_sol_reserves / 85 SOL × 100. `meteora_dbc`: `100`, because a token is listed only once its curve has filled and is waiting to migrate."
+              },
+              "venue": {
+                "type": "string",
+                "description": "The bonding-curve venue the token is on: `pumpfun` or `meteora_dbc`."
               }
             }
           }
@@ -1833,6 +1877,10 @@
               "graduated_at": {
                 "type": "integer",
                 "description": "Unix epoch seconds of the graduated lifecycle event."
+              },
+              "venue": {
+                "type": "string",
+                "description": "The bonding-curve venue the token graduated from: `pumpfun` or `meteora_dbc`."
               }
             }
           }
@@ -2033,7 +2081,7 @@
       },
       "PumpLifecycleEvent": {
         "type": "object",
-        "description": "A point in a pump.fun token's lifecycle: mint, bonding-curve progress, or migration to pumpswap.",
+        "description": "A point in a bonding-curve token's lifecycle: mint, bonding-curve progress, or migration to an AMM pool.",
         "properties": {
           "mint": {
             "type": "string"
@@ -2084,6 +2132,10 @@
               "null"
             ],
             "description": "Transaction signature for `mint_created` and `graduated` events; `null` on `completing` events."
+          },
+          "venue": {
+            "type": "string",
+            "description": "The bonding-curve venue the event belongs to: `pumpfun` or `meteora_dbc`."
           }
         }
       },
@@ -4409,7 +4461,7 @@
     "/api/v1/pairs": {
       "get": {
         "summary": "List pools (pairs)",
-        "description": "List on-chain pools indexed by Dexploit. **Response shape varies with input:**\n\n- **No `token_address`** (or only `protocol`): `data` is a flat array of `pair_address` strings — the cheapest way to enumerate pools.\n- **With `token_address`** (or `token_addresses`): `data` is an array of `Pair` objects with `protocol`, `recent_volume_sol` and `status`, sorted by recent SOL volume (a `migrated` pump.fun curve pair is listed last) — the discovery path for the `pair_address` you'll pass to candle and swap endpoints.",
+        "description": "List on-chain pools indexed by Dexploit. **Response shape varies with input:**\n\n- **No `token_address`** (or only `protocol`): `data` is a flat array of `pair_address` strings — the cheapest way to enumerate pools.\n- **With `token_address`** (or `token_addresses`): `data` is an array of `Pair` objects with `protocol`, `recent_volume_sol`, `status` and the pool's quote side (`quote_mint`, `quote_symbol`, `quote_kind`, `native_candles`, `recent_volume_quote`), sorted by recent SOL volume (a `migrated` pump.fun curve pair is listed last). The sort uses `recent_volume_sol` only, so a pool quoted in another token, which reads `0` there, is listed after the pools with SOL volume and can fall outside a small `limit` — the discovery path for the `pair_address` you'll pass to candle and swap endpoints.",
         "operationId": "listPairs",
         "tags": [
           "Pairs"
@@ -7256,8 +7308,8 @@
     },
     "/tokens/multi/graduating": {
       "get": {
-        "summary": "Pump.fun tokens close to graduation",
-        "description": "Active pump.fun bonding curves with `bonding_pct >= 80` that have NOT yet emitted a `graduated` lifecycle event. Sorted by `bonding_pct DESC`. Useful for sniping the migration window.",
+        "summary": "Bonding-curve tokens close to graduation",
+        "description": "Bonding curves on pump.fun and Meteora DBC (`meteora_dbc`) with `bonding_pct >= 80` that have NOT yet emitted a `graduated` lifecycle event, from the last 24 hours of activity. Sorted by `bonding_pct DESC`. Useful for tracking tokens close to migration.\n\nA `pumpfun` token is listed once its curve has traded in the last 24 hours and holds at least 80% of the 85 SOL graduation threshold. A `meteora_dbc` token is listed once its curve has filled (a `completing` event in the last 24 hours), so its `bonding_pct` is `100`, until it migrates.\n\nEvery curve venue is included by default. Pass `venue` to narrow the list to one (for example `?venue=pumpfun`); each row carries its `venue`. An unknown `venue` returns **HTTP 400** `INVALID_PARAM`.",
         "operationId": "listTokensGraduating",
         "tags": [
           "Tokens"
@@ -7266,12 +7318,27 @@
           {
             "name": "limit",
             "in": "query",
+            "description": "Rows to return. Values above 100 are capped at 100.",
             "schema": {
               "type": "integer",
               "default": 20,
               "minimum": 1,
               "maximum": 100
             }
+          },
+          {
+            "name": "venue",
+            "in": "query",
+            "required": false,
+            "description": "Narrow the list to one bonding-curve venue: `pumpfun` or `meteora_dbc`. Omit it to list every curve venue (the default). Any other value returns 400 `INVALID_PARAM`.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pumpfun",
+                "meteora_dbc"
+              ]
+            },
+            "example": "pumpfun"
           }
         ],
         "responses": {
@@ -7284,14 +7351,24 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "Unknown `venue` value: `INVALID_PARAM`, `invalid parameter: venue: expected a bonding-curve venue (pumpfun, meteora_dbc), got \"<value>\"`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         }
       }
     },
     "/tokens/multi/graduated": {
       "get": {
-        "summary": "Pump.fun tokens that graduated",
-        "description": "Pump.fun mints with a `graduated` event in `pump_lifecycle_events`, sorted by graduation timestamp DESC.",
+        "summary": "Bonding-curve tokens that graduated",
+        "description": "Mints from pump.fun and Meteora DBC (`meteora_dbc`) with a `graduated` event in `pump_lifecycle_events`, sorted by graduation timestamp DESC. A `pumpfun` mint graduates to `pumpswap` and a `meteora_dbc` mint to a Meteora DAMM pool (`meteora_damm_v2`, or `meteora_pools` for a legacy DAMM v1 migration). A row does not name the destination pool: it carries the token, `graduated_at` and `venue` (the curve it left).\n\nEvery curve venue is included by default. Pass `venue` to narrow the list to one (for example `?venue=pumpfun`); each row carries the `venue` it graduated from. An unknown `venue` returns **HTTP 400** `INVALID_PARAM`.",
         "operationId": "listTokensGraduated",
         "tags": [
           "Tokens"
@@ -7300,12 +7377,27 @@
           {
             "name": "limit",
             "in": "query",
+            "description": "Rows to return. Values above 100 are capped at 100.",
             "schema": {
               "type": "integer",
               "default": 20,
               "minimum": 1,
               "maximum": 100
             }
+          },
+          {
+            "name": "venue",
+            "in": "query",
+            "required": false,
+            "description": "Narrow the list to one bonding-curve venue: `pumpfun` or `meteora_dbc`. Omit it to list every curve venue (the default). Any other value returns 400 `INVALID_PARAM`.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pumpfun",
+                "meteora_dbc"
+              ]
+            },
+            "example": "pumpfun"
           }
         ],
         "responses": {
@@ -7315,6 +7407,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/GraduatedListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unknown `venue` value: `INVALID_PARAM`, `invalid parameter: venue: expected a bonding-curve venue (pumpfun, meteora_dbc), got \"<value>\"`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
                 }
               }
             }
@@ -9125,8 +9227,8 @@
     },
     "/pump-lifecycle": {
       "get": {
-        "summary": "Pump.fun token lifecycle events",
-        "description": "Stream of mint-create / bonding-progress / graduation events for pump.fun tokens. Filter by lifecycle `status`. The **only valid values** are `new` (recent mints), `completing` / `graduating` (bonding curve near 100%), and `migrated` (already on pumpswap). Any other value — including `graduated` or `rugged` — returns **HTTP 400** `{\"error\":\"invalid_filter:status:<value>\"}`.\n\nFor a real-time push of these events, join the `latest` / `graduating` / `graduated` discovery rooms on the main [WebSocket: swaps](/streaming/websocket) feed.",
+        "summary": "Bonding-curve token lifecycle events",
+        "description": "Stream of mint-create / bonding-progress / graduation events for bonding-curve tokens on pump.fun and Meteora DBC (`meteora_dbc`). Filter by lifecycle `status`; pass `venue` to narrow to one curve venue (for example `?venue=pumpfun`), otherwise every venue is returned. An unknown `venue` returns **HTTP 400** `{\"error\":\"invalid_filter:venue:<value>\"}`. The **only valid values** are `new` (recent mints), `completing` / `graduating` (bonding curve near 100%), and `migrated` (graduated off its curve: a `pumpfun` mint to `pumpswap`, a `meteora_dbc` mint to `meteora_damm_v2` (or `meteora_pools` for a legacy DAMM v1 migration); the row's `dex` names the destination). Any other value — including `graduated` or `rugged` — returns **HTTP 400** `{\"error\":\"invalid_filter:status:<value>\"}`.\n\nFor a real-time push of these events, join the `latest` / `graduating` / `graduated` discovery rooms on the main [WebSocket: swaps](/streaming/websocket) feed.",
         "operationId": "listPumpLifecycle",
         "tags": [
           "Pump lifecycle"
@@ -9146,7 +9248,7 @@
               ],
               "default": "new"
             },
-            "description": "Lifecycle phase. `new` = recent mints; `completing` / `graduating` = bonding curve near 100%; `migrated` = already on pumpswap. Any other value → 400 `invalid_filter:status:<value>`."
+            "description": "Lifecycle phase. `new` = recent mints; `completing` / `graduating` = bonding curve near 100%; `migrated` = already graduated off its curve (a `pumpfun` mint to `pumpswap`, a `meteora_dbc` mint to `meteora_damm_v2` or `meteora_pools`); combine with `venue` to pick one. Any other value → 400 `invalid_filter:status:<value>`."
           },
           {
             "name": "limit",
@@ -9167,6 +9269,20 @@
               "type": "integer"
             },
             "description": "Cursor — epoch seconds; returns events strictly older than this."
+          },
+          {
+            "name": "venue",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pumpfun",
+                "meteora_dbc"
+              ]
+            },
+            "example": "pumpfun",
+            "description": "Narrow the events to one bonding-curve venue: `pumpfun` or `meteora_dbc`. Omit it to get every curve venue (the default). Any other value → 400 `invalid_filter:venue:<value>`."
           }
         ],
         "responses": {
@@ -9199,7 +9315,7 @@
             }
           },
           "400": {
-            "description": "Unrecognized `status` value.",
+            "description": "Unrecognized `status` or `venue` value.",
             "content": {
               "application/json": {
                 "schema": {
@@ -9210,7 +9326,8 @@
                   "properties": {
                     "error": {
                       "type": "string",
-                      "example": "invalid_filter:status:foo"
+                      "example": "invalid_filter:status:foo",
+                      "description": "`invalid_filter:status:<value>` or `invalid_filter:venue:<value>`."
                     }
                   }
                 },

@@ -238,6 +238,141 @@ Full error catalog: see [Quotas & errors](/concepts/quotas-errors#error-codes).
 # changelog
 
 
+<Update label="2026-12-09" description="API change, 2026-12-09: every amount name now says its unit">
+Update, 2026-12-10: this change shipped in two parts. REST, GraphQL and the /ws/ohlcv WebSocket switched on 2026-12-09. The /ws/swaps WebSocket (including the price and rug rooms), the gRPC streams and alert payloads switch on 2026-12-10. Until then they still send the old names.
+
+Amount fields in the Dexploit API now say what unit they are in. A name ending in `_lamports` is a count of lamports. A name ending in `_atomic` is a value in raw token units. A name with `sol` and no `lamports` is a whole-SOL number. This applies to REST, WebSocket, gRPC and GraphQL, so the same naming rule holds on every surface. The exact types differ by surface; see Conventions.
+
+This is a one-step change. When it ships, the old field names stop working. There is no period where both the old and new names work, so nothing serves the new names before the switch. Update your client at the switch: the old names stop working at 2026-12-09. Two names, `sol_amount` and `volume_sol`, keep their spelling but change unit, so you can make a client ready early by checking for the new `sol_amount_lamports` or `volume_lamports` key and reading the new shape when it appears.
+
+## What you need to do
+
+- Rename the fields you read, using the tables below. Examples: `token_amount` is now `token_amount_atomic`, `volume_token` is now `volume_token_atomic`, `price_per_token` is now `price_sol`.
+- Stop dividing `sol_amount`, `volume_sol` and `lp_sol_pulled` by 1e9. They are whole SOL now. If you want lamports, read `sol_amount_lamports`, `volume_lamports` or `lp_sol_pulled_lamports`.
+- Check your size filters. `min_sol` and `max_sol` are whole SOL. For lamports, use `min_lamports` and `max_lamports`. A `min_sol` of 1,000,000 or more is refused with an error that names `min_lamports`.
+- Handle the new types: `*_atomic` values are strings in JSON and GraphQL, and SOL fields can be `null` (see the null rule below). If you use a typed client, note that several GraphQL fields changed type as well as unit.
+- gRPC and GraphQL users: regenerate your client from the new schema. Stop reading the REST `total` and GraphQL `totalCount` fields (see "Removed fields").
+
+## Conventions
+
+| Name pattern | Unit | REST and WebSocket | GraphQL | gRPC |
+|---|---|---|---|---|
+| `*_lamports` | lamports (1 SOL = 1,000,000,000) | integer | `Lamports` scalar (a JSON number) | uint64 |
+| `*_atomic` | raw token units | string | `String` | uint64 |
+| a name with `sol` and no `lamports` | whole SOL | float | `Float` | double |
+| `price_sol` | SOL per whole token | float | `Float` | double |
+
+## REST
+
+| Old name | New name | Unit/type | Notes |
+|---|---|---|---|
+| `sol_amount` (lamports) | `sol_amount` | whole SOL, float or null | Same name, new unit. Stop dividing by 1e9. |
+| not available | `sol_amount_lamports` | lamports, integer or null | The lamports value of the same swap. |
+| `token_amount` | `token_amount_atomic` | raw token units, string | |
+| `price_per_token` | `price_sol` | SOL per whole token, float or null | See the null rule for when it is null. |
+| `virtual_sol_reserves`, `real_sol_reserves` (lamports) | same names | whole SOL, float or null | Same names, new unit. Each also has a `_lamports` twin (`virtual_sol_reserves_lamports`, `real_sol_reserves_lamports`, integer or null). |
+| `virtual_token_reserves`, `real_token_reserves` | `virtual_token_reserves_atomic`, `real_token_reserves_atomic` | raw token units, string | |
+| `fee`, `creator_fee`, `cashback` | `fee_lamports`, `creator_fee_lamports`, `cashback_lamports` | lamports, integer or null | |
+| `volume_sol` on `/candles` and `/candles/latest` (lamports) | `volume_sol` | whole SOL, float | Same name, new unit. |
+| `volume_sol` on `/chart/{token}`, `/price/history`, `/price/history/timestamp`, `/price/history/range` (lamports) | `volume_sol` | whole SOL, float | Same name, new unit. On `/price/history/range` it is the summed volume of the window. |
+| not available | `volume_lamports` | lamports, integer | Candle volume in lamports. Added on all of the candle routes above. |
+| `volume_token` | `volume_token_atomic` | raw token units, string | |
+| `min_sol` on `/swaps` and `/swaps/range` (lamports) | `min_sol` | whole SOL, float | Same name, new unit. 1,000,000 or more returns a 400 that names `min_lamports`. |
+| not available | `min_lamports` | lamports, integer | Integer alternative to `min_sol`. Sending both with different amounts returns a 400. |
+| `min_sol` on `/swaps/whale` (lamports) | `min_sol` (default 10) | whole SOL, float | Or use `min_lamports`. |
+| `lp_sol_pulled` on `/rugs` | `lp_sol_pulled` | whole SOL, float | Unchanged meaning on REST. New twin `lp_sol_pulled_lamports` (integer). |
+
+## WebSocket
+
+Swap frames from `/ws/swaps` (filter mode, and the `transaction:*` and `wallet:*` rooms) follow the same unit rules as REST. Their field set is the WebSocket one, not the REST one.
+
+| Old name | New name | Unit/type | Notes |
+|---|---|---|---|
+| `sol_amount` (lamports) | `sol_amount` | whole SOL, float or null | Same name, new unit. |
+| not available | `sol_amount_lamports` | lamports, integer or null | |
+| `token_amount` | `token_amount_atomic` | raw token units, string | |
+| not available | `price_sol` | SOL per whole token, float or null | New on WebSocket (computed as sol_amount / token_amount). Null when the swap has no SOL value. |
+| `virtual_sol_reserves`, `real_sol_reserves` (lamports) | same names | whole SOL, float or null | Same names, new unit. `_lamports` twins added. |
+| `virtual_token_reserves`, `real_token_reserves` | `virtual_token_reserves_atomic`, `real_token_reserves_atomic` | raw token units, string | |
+| `fee`, `creator_fee`, `cashback` | `fee_lamports`, `creator_fee_lamports`, `cashback_lamports` | lamports, integer or null | |
+| `volume_sol` in `price:{addr}:{tf}` frames on `/ws/swaps` and in every `/ws/ohlcv` candle frame (lamports) | `volume_sol` | whole SOL, float | Same name, new unit. |
+| not available | `volume_lamports` | lamports, integer | Same frames. |
+| `volume_token` | `volume_token_atomic` | raw token units, string | Same frames. |
+| `min_sol`, `max_sol` in a `subscribe` filter (lamports) | `min_sol`, `max_sol` | whole SOL, float | Same names, new unit. |
+| not available | `min_lamports`, `max_lamports` | lamports, integer | |
+| `lp_sol_pulled` on rug events (lamports) | `lp_sol_pulled` | whole SOL, float | Same name, new unit. This is a change on the WebSocket (REST `/rugs` already served whole SOL). Applies to the `rugs` room, rug events in `transaction:{mint}` rooms, and filter-mode `pool_event` frames. New `lp_sol_pulled_lamports` (integer). |
+
+A `subscribe` filter that is refused is answered with an `INVALID_MESSAGE` frame, and the connection is then closed with code 1008. It is never left running unfiltered. Refusal happens in filter mode, on a connection that has not joined any rooms. When the problem is a unit (an old lamports value in `min_sol` or `max_sol`, or the two spellings of one bound disagreeing), the close reason names `min_lamports`. A malformed filter closes with the reason "subscribe filter refused: reconnect with a valid filter".
+
+## Alerts
+
+| Old name | New name | Unit/type | Notes |
+|---|---|---|---|
+| `lp_sol_pulled` in a fired rug alert (the `/ws/alerts` `alert_fired` frame and the alert notification) (lamports) | `lp_sol_pulled` | whole SOL, float | Same name, new unit. New `lp_sol_pulled_lamports` (integer). |
+
+## gRPC
+
+Regenerate your client from the new proto. New fields are appended and the old field numbers are never reused.
+
+| Old name | New name | Unit/type | Notes |
+|---|---|---|---|
+| `UnifiedSwap.sol_amount` (field 11, lamports) | `sol_amount` (field 24) | whole SOL, optional double | Absent when the swap has no SOL value. A client built on the old proto no longer receives its old field. |
+| not available | `sol_amount_lamports` (field 21) | lamports, optional uint64 | |
+| `UnifiedSwap.token_amount` (field 12) | `token_amount_atomic` (field 22) | raw token units, uint64 | In gRPC this is a number, not a string. |
+| `UnifiedSwap.price_per_token` (field 13) | `price_sol` (field 23) | SOL per whole token, optional double | Absent when there is no price to state. |
+| `SwapFilter.min_sol`, `max_sol` (fields 5, 6, lamports) | `min_sol` (14), `max_sol` (15) | whole SOL, optional double | Fields 5 and 6 are reserved. An old client's 5 and 6 are ignored, so its filter is off until you regenerate. A value of 1,000,000 or more, or both spellings of one bound with different amounts, is answered `INVALID_ARGUMENT`. |
+| not available | `SwapFilter.min_lamports` (12), `max_lamports` (13) | lamports, optional uint64 | Same refusal rule as above. |
+| `PriceStream` `DexTransaction.price` | `price` | SOL per whole token | A swap with no statable price is skipped, never sent as a raw ratio. |
+
+The old fields 11, 12 and 13 on `UnifiedSwap` are reserved by number and name.
+
+## GraphQL
+
+| Old name | New name | Unit/type | Notes |
+|---|---|---|---|
+| `Swap.solAmount` (`String`, lamports) | `solAmount` | whole SOL, `Float` | Same name, new unit and type. |
+| not available | `solAmountLamports` | `Lamports` scalar | A JSON number. |
+| `tokenAmount` | `tokenAmountAtomic` | raw token units, `String!` | |
+| `pricePerToken` | `priceSol` | SOL per whole token, `Float` | |
+| `virtualSolReserves`, `realSolReserves` (`String`, lamports) | same names | whole SOL, `Float` | Same names, new unit and type. `...Lamports` twins added. |
+| `virtualTokenReserves`, `realTokenReserves` | `virtualTokenReservesAtomic`, `realTokenReservesAtomic` | raw token units, `String!` | |
+| `fee`, `creatorFee` (`String`, nullable) | `feeLamports`, `creatorFeeLamports` | `Lamports` scalar, nullable | |
+| not available | `cashbackLamports` | `Lamports` scalar, nullable | New. GraphQL had no `cashback` field before. |
+| `SwapFilter.minSol` (`Int`, lamports) | `minSol` | whole SOL, `Float` | Same name, new unit and type. A value of 1,000,000 or more is an error that names `minLamports`. |
+| not available | `SwapFilter.minLamports` | `Lamports` scalar | New. `minSol` and `minLamports` with different amounts is an error. |
+| `SwapFilter.maxSol` | `maxSol`, `maxLamports` | not supported | A request that sets either is refused. This was already true of `maxSol`. |
+| `whaleSwaps(minSol:)` (lamports, `Int`) | `minSol` (default 10), new `minLamports` | whole SOL `Float`; `Lamports` scalar | Same name, new unit and type. A `minSol` of 1,000,000 or more is refused, and so are a `minSol` and `minLamports` that disagree, as on the swaps filter. |
+| `candles.volumeSol` (lamports, `Float`) | `volumeSol` | whole SOL, `Float` | Same name and type, new unit. |
+| not available | `volumeLamports` | `Lamports` scalar | |
+| `volumeToken` (`Float`) | `volumeTokenAtomic` | raw token units, `String!` | |
+| `totalSolVolume`, `totalVolumeSol` (`String`) | same names | whole SOL, `Float` | Same names, new type. |
+
+## Null rule
+
+A SOL field with no SOL value is `null`, never `0`. Handle `null` before you do arithmetic on a SOL field. When it happens depends on the surface.
+
+- REST and WebSocket: the SOL fields are `null` on a native-only leg (a swap in a pool not quoted in SOL, with no SOL equivalent). A leg of such a pool that has a SOL equivalent keeps its SOL values.
+- GraphQL: the SOL fields are `null` on every swap of a non-SOL-quoted pool, whether or not it has a SOL equivalent.
+- gRPC: `sol_amount`, `sol_amount_lamports` and `price_sol` are absent where there is no SOL value. Absent means "no SOL value exists", not zero.
+- `price_sol` is also `null` (gRPC: absent) when the token's decimals are unknown or when the stored price is 0, not only on a native-only leg.
+- Native-denomination candles (`denomination=native`) return `volume_sol` and `volume_lamports` as `null` and carry no SOL or USD figure.
+
+## Removed fields
+
+- REST `total` on `/swaps`, `/swaps/range`, `/swaps/whale` and `/swaps/{signature}`. It was only the length of the returned page, never the number of matching swaps. Use the length of `swaps`. `/swaps/{signature}` returns every leg in one response. On the other three routes, page with `has_more`, which is exact. `/swaps/trader/{wallet}` still pages by `next_cursor`.
+- GraphQL `SwapConnection.totalCount`. Use `edges.length`. To page, use `pageInfo.hasNextPage`, which is exact.
+</Update>
+
+<Update label="2026-11-19" description="Added: quote side of each pool on GET /api/v1/pairs">
+**Added.** Each pair returned for a token now says what the pool is quoted in. A pool quoted in a token other than SOL used to read like an idle SOL pool, because its `recent_volume_sol` is `0`. Five keys are added to every `Pair`; existing keys are unchanged.
+
+- **`quote_mint`, `quote_symbol`, `quote_kind`:** the quote token's mint and symbol, and `sol` or `token`. `quote_symbol` is `null` when we hold no symbol for the mint.
+- **`native_candles`:** `true` when we hold 1-minute candles for the pool priced in its quote token.
+- **`recent_volume_quote`:** the recent volume in the quote token's atomic units, as a string. It is `null` for a SOL pool.
+- **Unknown is `null`:** a `trades_not_indexed` pair carries `null` for all five.
+- **Ordering is unchanged:** the list is still sorted by `recent_volume_sol`, so a pool quoted in another token is listed after the pools with SOL volume.
+</Update>
+
 <Update label="2026-11-17" description="Added: stale and priced_at on prices and latest candles. Changed: ts_ms on /price/multi">
 **Added.** A price is now flagged when it is not current. A candle's timestamp does not show how old its price is, and a token whose trades stopped being valued in SOL kept showing its last price as if it were live. `GET /price/multi` (per mint), `GET /api/v1/candles/latest`, `GET /chart/{token}` and the GraphQL `candles` field now return `stale` (`true` when the last priced trade is more than 600 seconds old, or there is none in the last hour) and `priced_at` (the time of that trade; `null` if none in the last hour). A stale answer still carries the last price. In GraphQL they are `null` when you pass `end`. See [Stale prices](/concepts/swap-event-ohlcv#stale-prices).
 
@@ -393,6 +528,8 @@ These are different pools — different LP accounts on-chain. They'll have small
 ## Discovery: find pairs for a token
 
 Use [`GET /api/v1/pairs?token_address=...`](/api-reference) to list every pool we index for a given token, sorted by recent volume. Each pair has a `status`: `migrated` on a pump.fun bonding-curve pair once the token has graduated to an AMM pool, `active` otherwise. A migrated pair is listed last. `trades_not_indexed` means the token has graduated and its pool is known, but we hold no swaps for it yet (`recent_volume_sol` is 0, no candles); it is temporary.
+
+Each pair also names its quote side: `quote_mint`, `quote_symbol` and `quote_kind` (`sol`, or `token` for a pool quoted in another token such as USDC), plus `native_candles` and `recent_volume_quote`. A pool quoted in another token reads `recent_volume_sol: 0` unless some of its trades could be valued in SOL; its volume is in `recent_volume_quote`, in the quote token's atomic units. The list is still sorted by `recent_volume_sol`, so such a pool is listed after the pools with SOL volume. A `trades_not_indexed` pair carries `null` for all five.
 
 ```bash
 curl -H 'X-API-Key: ohlcv_live_sk_<your_key>' \
@@ -735,6 +872,8 @@ Paid tiers are **capped requests-per-second with unlimited monthly usage.** The 
 
 Over the limit you get a 429 with `Retry-After: 1`.
 
+**GraphQL:** each top-level field counts as one request against your per-second limit (max 10 per request), and a request your key cannot cover is refused whole with a 429. See [GraphQL](/api-reference/graphql#rate-limits).
+
 ## Inspecting your usage
 
 Call `GET /credits` at any time to see your current tier, RPS cap, how much of your per-second allowance is in use, and feature flags:
@@ -769,23 +908,24 @@ When you go over your tier's limit you get HTTP 429 with `code: "RATE_LIMIT_EXCE
 
 ## Free-tier monthly cap and history window
 
-While `monthly_enforced` is `true` in [`/credits`](#inspecting-your-usage), a Free key that has used its 10,000 requests for the calendar month gets HTTP 429 with `code: "MONTHLY_QUOTA_EXCEEDED"`. The error carries `error.limit`, `error.used` and `error.reset_at`, where `reset_at` is an RFC 3339 timestamp, 00:00 UTC on the 1st (for example `"2026-11-01T00:00:00Z"`). Retrying sooner will not help; wait for the reset or upgrade.
+While `monthly_enforced` is `true` in [`/credits`](#inspecting-your-usage), a Free key that has used its 10,000 requests for the calendar month gets HTTP 429 with `code: "MONTHLY_QUOTA_EXCEEDED"`. The error carries `error.limit`, `error.used`, `error.reset_at` and `error.upgrade_url`, where `reset_at` is an RFC 3339 timestamp, 00:00 UTC on the 1st (for example `"2026-11-01T00:00:00Z"`) and `upgrade_url` is the pricing page. The message reads `You've used this month's 10,000 free requests. They reset at <reset_at>. The Developer plan has no monthly cap: <upgrade_url>`. Retrying sooner will not help; wait for the reset or upgrade. Match on `code`, not on the message text.
 
-A Free key whose request **names a time** older than 14 days gets HTTP 403 with `code: "HISTORY_WINDOW_EXCEEDED"`. The time can be a `start`/`end`, `from`/`to`, `timestamp`, `start_time`/`end_time`, `since_ms`, `before`, a pagination `cursor`, or a swap looked up by a signature older than that. The error carries `error.oldest_allowed` (RFC 3339 UTC, the earliest time the key may request) and `error.window_days`:
+A Free key whose request **names a time** older than 14 days gets HTTP 403 with `code: "HISTORY_WINDOW_EXCEEDED"`. The time can be a `start`/`end`, `from`/`to`, `timestamp`, `start_time`/`end_time`, `since_ms`, `before`, a pagination `cursor`, or a swap looked up by a signature older than that. The error carries `error.oldest_allowed` (RFC 3339 UTC, the earliest time the key may request), `error.window_days` and `error.upgrade_url` (the pricing page):
 
 ```json
 {
   "success": false,
   "error": {
     "code": "HISTORY_WINDOW_EXCEEDED",
-    "message": "The free tier serves the last 14 days of history. The oldest time you can request is 2026-09-29T04:36:31.845Z.",
+    "message": "The free plan serves the last 14 days of history. The oldest time you can request is 2026-09-29T04:36:31.845Z. The Developer plan has full history: https://dexploit.dev/pricing?utm_source=api&utm_medium=error&utm_campaign=history-window",
     "oldest_allowed": "2026-09-29T04:36:31.845Z",
-    "window_days": 14
+    "window_days": 14,
+    "upgrade_url": "https://dexploit.dev/pricing?utm_source=api&utm_medium=error&utm_campaign=history-window"
   }
 }
 ```
 
-A GraphQL `candles` query returns the same three keys (`code`, `oldest_allowed`, `window_days`) in `errors[].extensions`.
+A GraphQL query returns the same keys (`code`, `oldest_allowed`, `window_days`, `upgrade_url`) in `errors[].extensions`, with the same text in `errors[].message`. `upgrade_url` appears only on these two codes.
 
 A candles request (REST or GraphQL) that names no `start`, or an actor chart (such as `/holders/chart/{token}`) that names no `from`, is not refused. Its range begins no earlier than the window, so a Free key gets the last 14 days at most, and fewer rows than `limit` on candles when the default range is longer.
 
@@ -874,8 +1014,8 @@ If a refresh fails or times out, the `/stats/trader` and `/swaps/trader` routes 
 | `UNAUTHORIZED` | 401 | Key missing, malformed, or revoked. | Generate a new key in the dashboard. |
 | `FORBIDDEN` | 403 | Authenticated, but not allowed. | Check your tier; some endpoints require Pro or Enterprise. |
 | `RATE_LIMIT_EXCEEDED` | 429 | Over your tier's per-second limit. | Wait the `Retry-After` seconds (1) and retry. |
-| `MONTHLY_QUOTA_EXCEEDED` | 429 | Free tier: the 10,000-requests-per-month cap is used up. | Wait for the reset time in the response, or upgrade. |
-| `HISTORY_WINDOW_EXCEEDED` | 403 | Free tier: the request names a time older than 14 days. | Use a time on or after `oldest_allowed`, or upgrade. |
+| `MONTHLY_QUOTA_EXCEEDED` | 429 | Free tier: the 10,000-requests-per-month cap is used up. | Wait for the reset time in the response, or upgrade (`upgrade_url`). |
+| `HISTORY_WINDOW_EXCEEDED` | 403 | Free tier: the request names a time older than 14 days. | Use a time on or after `oldest_allowed`, or upgrade (`upgrade_url`). |
 | `RATE_LIMITED` | 429 | The edge's own limits: more than 500 requests per second on one key, or too many attempts on an authentication endpoint. | Back off and retry. On a 429, branch on the status, since both codes mean "slow down". |
 | `INVALID_PARAM` | 400 | One of your query params is wrong. | See `error.message`. The most common cause is sending `mint` to `/candles` — use `pair_address`. |
 | `MISSING_PARAM` | 400 | A required param is absent. | Add it. |
@@ -2643,7 +2783,7 @@ The repo also includes REST, OHLCV, GraphQL and gRPC (TypeScript) examples, and 
 # api-reference/graphql
 
 
-The GraphQL endpoint serves two root fields: `candles`, the OHLCV candles of one pool, and `protocols`, the list of protocols. It is a small subset of the REST surface: swaps, trader stats, tokens, holders and everything else are REST only. Use GraphQL when you want several candle series (and the protocol list) in one round-trip, and REST for everything else.
+The GraphQL endpoint serves `candles` (the OHLCV candles of one pool), `protocols` (the list of protocols) and the swaps roots `swaps`, `swap`, `swapsBySignature`, `trader`, `token`, `globalStats`, `whaleSwaps`, `swapsRange`, `traderSwaps`, `tokenSwaps` and `health`, all in one schema, so one request can mix them. It is a subset of the REST surface: holders, PnL, tags and everything else are REST only. Use GraphQL when you want several reads in one round-trip, and REST for everything else.
 
 ## Endpoint
 
@@ -2661,12 +2801,21 @@ X-API-Key: ohlcv_live_sk_<your_key>
 | --- | --- | --- |
 | `candles` | `pairAddress: String!` (the pool; `pair_address` in REST), `timeframe: String!` (`1s`, `30s`, `1m`, `5m`, `15m`, `1h`, `4h` or `1d`), `start: String`, `end: String` (RFC 3339 timestamps; `end` defaults to now), `limit: Int` (default `1000`, at most `10000`) | `[GqlCandle!]!`, **oldest first** |
 | `protocols` | none | `[String!]!` |
+| `swaps`, `swap`, `swapsBySignature`, `trader`, `token`, `globalStats`, `whaleSwaps`, `swapsRange`, `traderSwaps`, `tokenSwaps`, `health` | the filters of the matching REST routes ([`/swaps`](/api-reference), [`/swaps/range`](/api-reference), `/stats/trader`, and so on); introspect the schema for the exact arguments | the REST route's fields, in camelCase |
 
 A `GqlCandle` has `timestamp`, `pairAddress`, `tokenAddress`, `baseMint`, `timeframe`, `open`, `high`, `low`, `close`, `volumeSol`, `volumeToken`, `tradeCount`, `buyCount`, `sellCount`, `uniqueTraders`, `stale` and `pricedAt`: the fields of [`GET /api/v1/candles`](/api-reference), with the same values and units, in GraphQL's camelCase (`volumeSol` is REST's `volume_sol`).
 
 `stale` and `pricedAt` describe the pool's price, the same on every candle of the answer: `stale` is `true` when the pool's last priced trade is more than 600 seconds old, or there is none in the last hour, and `pricedAt` is that trade's time (RFC 3339, `null` if none in the last hour). Both are `null` when you pass `end`. See [Stale prices](/concepts/swap-event-ohlcv#stale-prices).
 
 A request reads at most about **10,000 candles in total**. That's the sum of `limit` over every `candles` in it, aliases included, so two aliases of `6000` are refused as one request. The exact ceiling is 10,500, shared with the request's other fields. A `limit` outside `1`–`10000` is refused with `limit must be <= 10000` (or `limit must be positive`), as it is on REST.
+
+Swaps rows share that ceiling at a higher price: a request may ask for at most **1,500 swaps rows in total** (the sum of `limit` over every swaps list field, aliases included), and each of `trader`, `token`, `swap`, `swapsBySignature` and `globalStats` counts as a fixed 25 of the same budget. The REST limits apply as they do there (for example `swapsRange` windows and the 1,000-row page).
+
+`whaleSwaps` returns the largest swaps by SOL value. Pass `sinceMs` (Unix milliseconds, the REST `since_ms`) to set the start, or `sinceMs: 0` for the all-time size ranking. On a free key a `sinceMs` older than the history window, and `0`, are refused with `HISTORY_WINDOW_EXCEEDED`, as on REST. `minSol` is in lamports (the default is 10 SOL, `10000000000`).
+
+## Rate limits
+
+Each top-level field counts as one request against your per-second rate limit, and a request may hold at most **10** top-level fields (aliases included; more is refused with `too_many_root_fields`). If your key cannot cover all of them, the whole request is refused with HTTP `429` and `Retry-After: 1`, and none of it runs. While the monthly cap is enforced (`monthly_enforced` in [`/credits`](/concepts/quotas-errors#inspecting-your-usage)), each top-level field that is served also counts one request against a Free key's monthly cap; a field that fails is not counted. A JSON array of several operations in one body is not accepted: send one operation per request.
 
 <Warning>
 `candles` returns candles **oldest first**, starting at `start`. Without `start` it starts at the pool's **first** candle (on a Free key, at the start of its 14-day window), so `limit: 60` returns the oldest hour from there, not the latest. Pass `start` to get a recent window.
@@ -2749,6 +2898,8 @@ curl -X POST -H 'X-API-Key: ohlcv_live_sk_<your_key>' \
 
 An error inside a well-formed query comes back as HTTP `200` with the GraphQL `errors` array. A request body that is not valid JSON is rejected before it runs, with HTTP `400` and the REST [error envelope](/concepts/quotas-errors#response-envelope) (`INVALID_PARAM`).
 
+The two free-tier refusals, `MONTHLY_QUOTA_EXCEEDED` and `HISTORY_WINDOW_EXCEEDED`, carry the same message as the REST body in `errors[].message` and the pricing link in `errors[].extensions.upgrade_url`, next to `code` and the code's own fields ([details](/concepts/quotas-errors#free-tier-monthly-cap-and-history-window)). No other error has `upgrade_url`. Match on `code`, not on the message text.
+
 `trader { stats }` reads the same per-wallet copy as `GET /stats/trader/{wallet}`. When that copy is past its refresh age the HTTP response carries `X-Cache: stale`; see [Stale responses](/concepts/quotas-errors#stale-responses).
 
 ## When to use GraphQL vs REST
@@ -2756,6 +2907,6 @@ An error inside a well-formed query comes back as HTTP `200` with the GraphQL `e
 | Need | Use |
 | --- | --- |
 | One resource, paginate, possibly cache | REST |
-| Several candle series (and the protocol list) in one round-trip | GraphQL |
-| Swaps, trader stats, tokens, holders and everything else | REST only |
+| Several candle series, swaps, trader or token reads in one round-trip | GraphQL |
+| Holders, PnL, tags and everything else | REST only |
 | WebSocket-style subscriptions | [WebSocket](/streaming/websocket), not GraphQL subscriptions |

@@ -1,0 +1,42 @@
+# Docs checks on each pull request: the JSON files parse, llms-full.txt is in step with the pages, and Mintlify's own
+# build / OpenAPI validation / broken-links pass. One job, `docs`; the merge bot (Dexploit-Swaps
+# ops/merge-bot/repos.conf) needs it green on the head. Refs DexploitV1/Dexploit-Swaps#3118.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  docs:
+    name: docs
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      MINT_VERSION: "4.3.125"
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 20
+      - name: JSON files parse
+        run: |
+          for f in docs.json api-reference/openapi.json api-reference/asyncapi.json; do
+            python3 -c 'import json,sys; json.load(open(sys.argv[1]))' "$f" || { echo "::error title=bad JSON::$f"; exit 1; }
+          done
+      - name: llms-full.txt is current
+        run: |
+          bash scripts/build-llms-full.sh > "$RUNNER_TEMP/llms-full.txt"
+          diff "$RUNNER_TEMP/llms-full.txt" llms-full.txt || { echo "::error title=llms-full.txt is stale::run: bash scripts/build-llms-full.sh > llms-full.txt"; exit 1; }
+      - name: mint validate (build + OpenAPI)
+        run: npx --yes "mint@${MINT_VERSION}" validate
+      - name: mint broken-links
+        run: npx --yes "mint@${MINT_VERSION}" broken-links
