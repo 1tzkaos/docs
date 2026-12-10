@@ -239,6 +239,8 @@ Full error catalog: see [Quotas & errors](/concepts/quotas-errors#error-codes).
 
 
 <Update label="2026-12-09" description="API change, 2026-12-09: every amount name now says its unit">
+Update, 2026-12-10: this change shipped in two parts. REST, GraphQL and the /ws/ohlcv WebSocket switched on 2026-12-09. The /ws/swaps WebSocket (including the price and rug rooms), the gRPC streams and alert payloads switch on 2026-12-10. Until then they still send the old names.
+
 Amount fields in the Dexploit API now say what unit they are in. A name ending in `_lamports` is a count of lamports. A name ending in `_atomic` is a value in raw token units. A name with `sol` and no `lamports` is a whole-SOL number. This applies to REST, WebSocket, gRPC and GraphQL, so the same naming rule holds on every surface. The exact types differ by surface; see Conventions.
 
 This is a one-step change. When it ships, the old field names stop working. There is no period where both the old and new names work, so nothing serves the new names before the switch. Update your client at the switch: the old names stop working at 2026-12-09. Two names, `sol_amount` and `volume_sol`, keep their spelling but change unit, so you can make a client ready early by checking for the new `sol_amount_lamports` or `volume_lamports` key and reading the new shape when it appears.
