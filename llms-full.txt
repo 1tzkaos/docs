@@ -1056,7 +1056,7 @@ The `level` field bands the numeric score into four categories for UI:
 
 | `status` | Meaning |
 |---|---|
-| `ready` | All 12 signal inputs available; score is fully computed. |
+| `ready` | All 13 signal inputs available; score is fully computed. |
 | `partial_data` | At least one signal couldn't be evaluated (the underlying data isn't onboarded yet). The score still reflects the signals that *were* available; `missing_signals[]` lists which weren't ready. |
 | `no_data` | None of the signal inputs are available — typically because the mint isn't yet in `tracked_mints`. `score` is `null`. |
 
@@ -1077,7 +1077,7 @@ The seven holder-derived signals (`single_holder_50pct`, `top10_high`, `top10_ve
 
 ## Signals
 
-Twelve signals across six categories. "Graded" signals scale their contribution with the magnitude of the underlying value (e.g. `dev_held_high` contributes more when the creator holds 30% vs 6%).
+Thirteen signals across six categories. "Graded" signals scale their contribution with the magnitude of the underlying value (e.g. `dev_held_high` contributes more when the creator holds 30% vs 6%).
 
 ### Holder concentration (graded)
 
