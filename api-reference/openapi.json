@@ -283,7 +283,7 @@
               "number",
               "null"
             ],
-            "description": "Swap size in **whole SOL** (a float; 1 SOL = 1e9 lamports). Do not divide by 1e9. `null` when the swap has no SOL leg (a pool quoted in another token). The same amount in lamports is `sol_amount_lamports`."
+            "description": "Swap size in **whole SOL** (a float; 1 SOL = 1e9 lamports). Do not divide by 1e9. `null` on a native-only leg (a swap in a pool not quoted in SOL, with no SOL equivalent); a leg of such a pool that has a SOL equivalent keeps its SOL value. The same amount in lamports is `sol_amount_lamports`."
           },
           "sol_amount_lamports": {
             "type": [
@@ -291,7 +291,7 @@
               "null"
             ],
             "format": "int64",
-            "description": "Swap size in **lamports** (a u64 integer): `sol_amount` times 1e9. `null` when the swap has no SOL leg."
+            "description": "Swap size in **lamports** (a u64 integer): `sol_amount` times 1e9. `null` on a native-only leg (a swap in a pool not quoted in SOL, with no SOL equivalent)."
           },
           "token_amount_atomic": {
             "type": "string",
@@ -332,7 +332,7 @@
               "number",
               "null"
             ],
-            "description": "The price this trade executed at, in **SOL per whole token** (decimal-adjusted): `sol_amount / (token_amount_atomic / 10**quote_decimals)`. It is computed from the trade's own two legs and nothing else, so do not scale it again. Because it never touches pool reserves, this is the one price field that is correct on all ten venues and across all history; prefer it over `pool_price` whenever you need a price a trade could actually fill at. `null` when no price can be stated: a swap with no SOL leg, a price of 0, or a token whose decimals are unknown (`quote_decimals` of `0` means unknown, not a zero-decimal token). Replaces `price_per_token`, which is removed and was lamports per atomic unit."
+            "description": "The price this trade executed at, in **SOL per whole token** (decimal-adjusted): `sol_amount / (token_amount_atomic / 10**quote_decimals)`. It is computed from the trade's own two legs and nothing else, so do not scale it again. Because it never touches pool reserves, this is the one price field that is correct on all ten venues and across all history; prefer it over `pool_price` whenever you need a price a trade could actually fill at. `null` when no price can be stated: a native-only leg (a swap in a pool not quoted in SOL, with no SOL equivalent), a price of 0, or a token whose decimals are unknown (`quote_decimals` of `0` means unknown, not a zero-decimal token). Replaces `price_per_token`, which is removed and was lamports per atomic unit."
           },
           "pool_price": {
             "type": "number",
@@ -407,9 +407,12 @@
             "format": "int64"
           },
           "cashback_lamports": {
-            "type": "integer",
+            "type": [
+              "integer",
+              "null"
+            ],
             "format": "int64",
-            "description": "Cashback rebated to the trader, in **lamports**."
+            "description": "Cashback rebated to the trader, in **lamports**, or `null` when unknown."
           },
           "cashback_bps": {
             "type": "integer"
@@ -450,7 +453,7 @@
           "since_ms": {
             "type": "integer",
             "format": "int64",
-            "description": "The lower time bound the server applied, in Unix epoch milliseconds. Always present on `/swaps/whale`. On `/swaps` it is present only when a newest-first read had to be cut at a time window to answer. It is never present on `/swaps/range`, which applies exactly the `start_time` and `end_time` you sent."
+            "description": "The lower time bound the server applied, in Unix epoch milliseconds. On `/swaps/whale` it is present whenever a bound applies: the `since_ms` you sent, or the last 24 hours when you sent none. It is absent when a paid key sends `0` or less, which means no time limit (a Free key sending `0` or less is refused). On `/swaps` it is present only when a newest-first read had to be cut at a time window to answer. It is never present on `/swaps/range`, which applies exactly the `start_time` and `end_time` you sent."
           },
           "price_semantics": {
             "type": "string",
@@ -5255,7 +5258,7 @@
               "type": "integer",
               "format": "int64"
             },
-            "description": "Only swaps newer than this Unix epoch millisecond time. The response echoes the bound it applied as `since_ms`."
+            "description": "Only swaps newer than this Unix epoch millisecond time. Default: the last 24 hours. `0` or less means no time limit on a paid key; a Free key sending it is refused. The response echoes the bound it applied as `since_ms`."
           }
         ],
         "responses": {

@@ -700,7 +700,7 @@
               "number",
               "null"
             ],
-            "description": "Swap size in **whole SOL** (a float; 1 SOL = 1e9 lamports). Do not divide by 1e9. `null` when the swap has no SOL leg. The same amount in lamports is `sol_amount_lamports`."
+            "description": "Swap size in **whole SOL** (a float; 1 SOL = 1e9 lamports). Do not divide by 1e9. `null` on a native-only leg (a swap in a pool not quoted in SOL, with no SOL equivalent). The same amount in lamports is `sol_amount_lamports`."
           },
           "sol_amount_lamports": {
             "type": [
@@ -708,7 +708,7 @@
               "null"
             ],
             "format": "int64",
-            "description": "Swap size in lamports (1 SOL = 1e9), a u64 integer: `sol_amount` times 1e9. `null` when the swap has no SOL leg."
+            "description": "Swap size in lamports (1 SOL = 1e9), a u64 integer: `sol_amount` times 1e9. `null` on a native-only leg (a swap in a pool not quoted in SOL, with no SOL equivalent)."
           },
           "token_amount_atomic": {
             "type": "string",
@@ -804,7 +804,7 @@
               "number",
               "null"
             ],
-            "description": "The price this trade executed at, in **SOL per whole token** (decimal-adjusted): `sol_amount / (token_amount_atomic / 10**quote_decimals)`. It is the same number REST returns as `price_sol` and is correct on every venue. `null` when no price can be stated: no SOL leg, a price of 0, or unknown token decimals (`quote_decimals` of `0` means unknown)."
+            "description": "The price this trade executed at, in **SOL per whole token** (decimal-adjusted): `sol_amount / (token_amount_atomic / 10**quote_decimals)`. It is the same number REST returns as `price_sol` and is correct on every venue. `null` when no price can be stated: a native-only leg (a swap in a pool not quoted in SOL, with no SOL equivalent), a price of 0, or unknown token decimals (`quote_decimals` of `0` means unknown)."
           },
           "pool_price": {
             "type": "number",
