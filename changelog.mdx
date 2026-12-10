@@ -3,6 +3,13 @@ title: "Changelog"
 description: "Changes to the Dexploit API that affect your client, newest first."
 ---
 
+<Update label="2026-12-09" description="Changed: the stream cap is per account, not per key">
+**Changed.** Your stream cap now covers your whole account, not each API key. Every streaming connection (WebSocket, gRPC and OHLCV) on every key of the account draws from one pool. The sizes are unchanged: Free 1, Developer 10, Pro 50, Enterprise unlimited.
+
+- **If you stream on more than one key:** those keys now share one pool. A Free account can hold one stream in total, whichever key opens it.
+- **The refusal message now says so:** `stream cap exceeded; tier=<tier> cap=<n>; shared by all of this account's API keys and its WebSocket, gRPC and OHLCV streams`. Close codes are unchanged: `1013` on `/ws/swaps`, `4029` on `/ws/ohlcv`, `RESOURCE_EXHAUSTED` on gRPC.
+</Update>
+
 <Update label="2026-12-09" description="API change, 2026-12-09: every amount name now says its unit">
 Amount fields in the Dexploit API now say what unit they are in. A name ending in `_lamports` is a count of lamports. A name ending in `_atomic` is a value in raw token units. A name with `sol` and no `lamports` is a whole-SOL number. This applies to REST, WebSocket, gRPC and GraphQL, so the same naming rule holds on every surface. The exact types differ by surface; see Conventions.
 

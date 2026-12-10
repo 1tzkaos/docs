@@ -165,21 +165,21 @@ Currently tier-locked endpoints: `/tokens/{mint}/smart-money`, `/tokens/{mint}/w
 
 ## Streaming caps
 
-Each API key has **one pool** of concurrent streams, sized by its tier. Every open stream on every transport draws from that same pool: a gRPC `dexploit.v1.SwapStream` stream, a gRPC `dexploit.v1.PriceStream` stream, a `/ws` or `/ws/swaps` WebSocket, and a `/ws/ohlcv` WebSocket. The pool is shared across all of our streaming servers, so your cap is the same wherever your streams land.
+Each account has **one pool** of concurrent streams, sized by its tier. It is shared by every API key on the account. Every open stream on every transport and every key draws from that same pool: a gRPC `dexploit.v1.SwapStream` stream, a gRPC `dexploit.v1.PriceStream` stream, a `/ws` or `/ws/swaps` WebSocket, and a `/ws/ohlcv` WebSocket. The pool is shared across all of our streaming servers, so your cap is the same wherever your streams land.
 
-| Tier | Max concurrent streams per key |
+| Tier | Max concurrent streams per account |
 |---|---|
 | Free | 1 |
 | Developer | 10 |
 | Pro | 50 |
 | Enterprise | unlimited |
 
-A Free key holding one `/ws/swaps` connection is therefore refused when it opens `/ws/ohlcv`, and the other way round.
+A Free account holding one `/ws/swaps` connection is therefore refused when it opens `/ws/ohlcv`, or any stream on another of its keys, and the other way round.
 
 Opening a stream when the pool is full is refused with this message:
 
 ```
-stream cap exceeded; tier=free cap=1; shared by all of this key's WebSocket, gRPC and OHLCV streams
+stream cap exceeded; tier=free cap=1; shared by all of this account's API keys and its WebSocket, gRPC and OHLCV streams
 ```
 
 | Transport | How the refusal arrives |
