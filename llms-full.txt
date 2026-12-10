@@ -238,6 +238,13 @@ Full error catalog: see [Quotas & errors](/concepts/quotas-errors#error-codes).
 # changelog
 
 
+<Update label="2026-12-09" description="Changed: the stream cap is per account, not per key">
+**Changed.** Your stream cap now covers your whole account, not each API key. Every streaming connection (WebSocket, gRPC and OHLCV) on every key of the account draws from one pool. The sizes are unchanged: Free 1, Developer 10, Pro 50, Enterprise unlimited.
+
+- **If you stream on more than one key:** those keys now share one pool. A Free account can hold one stream in total, whichever key opens it.
+- **The refusal message now says so:** `stream cap exceeded; tier=<tier> cap=<n>; shared by all of this account's API keys and its WebSocket, gRPC and OHLCV streams`. Close codes are unchanged: `1013` on `/ws/swaps`, `4029` on `/ws/ohlcv`, `RESOURCE_EXHAUSTED` on gRPC.
+</Update>
+
 <Update label="2026-12-09" description="API change, 2026-12-09: every amount name now says its unit">
 Amount fields in the Dexploit API now say what unit they are in. A name ending in `_lamports` is a count of lamports. A name ending in `_atomic` is a value in raw token units. A name with `sol` and no `lamports` is a whole-SOL number. This applies to REST, WebSocket, gRPC and GraphQL, so the same naming rule holds on every surface. The exact types differ by surface; see Conventions.
 
@@ -965,21 +972,21 @@ Currently tier-locked endpoints: `/tokens/{mint}/smart-money`, `/tokens/{mint}/w
 
 ## Streaming caps
 
-Each API key has **one pool** of concurrent streams, sized by its tier. Every open stream on every transport draws from that same pool: a gRPC `dexploit.v1.SwapStream` stream, a gRPC `dexploit.v1.PriceStream` stream, a `/ws` or `/ws/swaps` WebSocket, and a `/ws/ohlcv` WebSocket. The pool is shared across all of our streaming servers, so your cap is the same wherever your streams land.
+Each account has **one pool** of concurrent streams, sized by its tier. It is shared by every API key on the account. Every open stream on every transport and every key draws from that same pool: a gRPC `dexploit.v1.SwapStream` stream, a gRPC `dexploit.v1.PriceStream` stream, a `/ws` or `/ws/swaps` WebSocket, and a `/ws/ohlcv` WebSocket. The pool is shared across all of our streaming servers, so your cap is the same wherever your streams land.
 
-| Tier | Max concurrent streams per key |
+| Tier | Max concurrent streams per account |
 |---|---|
 | Free | 1 |
 | Developer | 10 |
 | Pro | 50 |
 | Enterprise | unlimited |
 
-A Free key holding one `/ws/swaps` connection is therefore refused when it opens `/ws/ohlcv`, and the other way round.
+A Free account holding one `/ws/swaps` connection is therefore refused when it opens `/ws/ohlcv`, or any stream on another of its keys, and the other way round.
 
 Opening a stream when the pool is full is refused with this message:
 
 ```
-stream cap exceeded; tier=free cap=1; shared by all of this key's WebSocket, gRPC and OHLCV streams
+stream cap exceeded; tier=free cap=1; shared by all of this account's API keys and its WebSocket, gRPC and OHLCV streams
 ```
 
 | Transport | How the refusal arrives |
@@ -1630,7 +1637,7 @@ Authorization: Bearer ohlcv_live_sk_<your_key>
 wss://ws.dexploit.dev/ws/swaps?api_key=ohlcv_live_sk_<your_key>
 ```
 
-Each connection takes one slot from your key's shared stream pool (Free 1, Developer 10, Pro 50, Enterprise unlimited), which also covers `/ws/ohlcv` and gRPC streams. When the pool is full the server accepts the upgrade and then closes with code **`1013`** and the reason `stream cap exceeded; tier=<tier> cap=<n>; shared by all of this key's WebSocket, gRPC and OHLCV streams`. See [Streaming caps](/concepts/quotas-errors#streaming-caps).
+Each connection takes one slot from your account's shared stream pool (Free 1, Developer 10, Pro 50, Enterprise unlimited), which also covers `/ws/ohlcv`, gRPC streams and every other API key on the account. When the pool is full the server accepts the upgrade and then closes with code **`1013`** and the reason `stream cap exceeded; tier=<tier> cap=<n>; shared by all of this account's API keys and its WebSocket, gRPC and OHLCV streams`. See [Streaming caps](/concepts/quotas-errors#streaming-caps).
 
 ## Subscribe
 
@@ -2333,7 +2340,7 @@ Two independent per-connection limits apply, and a separate per-key cap on how m
 | `pair_addresses` per frame | The pool count of a **single** `subscribe` / `add` / `subscribe`-replace frame. | `MAX_PAIRS_PER_SUBSCRIBE` | 1000 |
 | Live subjects per connection | The **cumulative** live `(pool × timeframe)` set across all your `add`s. | `MAX_SUBJECTS_PER_CONNECTION` | 5000 |
 
-**Stream cap per key.** `/ws/ohlcv` connections draw from the same pool as your swaps WebSocket and gRPC streams: Free 1, Developer 10, Pro 50, Enterprise unlimited (see [Streaming caps](/concepts/quotas-errors#streaming-caps)). A connection opened when the pool is full is closed immediately with code **`4029`** and the reason `stream cap exceeded; tier=<tier> cap=<n>; shared by all of this key's WebSocket, gRPC and OHLCV streams`. Unlike the errors below, this one closes the socket.
+**Stream cap per account.** `/ws/ohlcv` connections draw from the same pool as your swaps WebSocket and gRPC streams, on every API key of your account: Free 1, Developer 10, Pro 50, Enterprise unlimited (see [Streaming caps](/concepts/quotas-errors#streaming-caps)). A connection opened when the pool is full is closed immediately with code **`4029`** and the reason `stream cap exceeded; tier=<tier> cap=<n>; shared by all of this account's API keys and its WebSocket, gRPC and OHLCV streams`. Unlike the errors below, this one closes the socket.
 
 Mid-stream errors are **non-fatal** — the socket stays open and a later valid frame still works. (Only an error on the **initial** subscribe frame closes the connection, as before.)
 
@@ -2473,7 +2480,7 @@ x-api-key: ohlcv_live_sk_<your_key>
 
 Server reflection is enabled, so `grpcurl grpc.dexploit.dev:443 list` resolves the service set (`dexploit.v1.PriceStream`, `dexploit.v1.SwapStream`) without the `.proto`.
 
-Each `Subscribe` stream counts against your key's one shared pool of concurrent streams, which also covers `SwapStream`, the `/ws` and `/ws/swaps` WebSockets and `/ws/ohlcv`: Free 1, Developer 10, Pro 50, Enterprise unlimited. The pool is shared across all streaming servers. A stream past the cap returns `RESOURCE_EXHAUSTED`. See [Streaming caps](/concepts/quotas-errors#streaming-caps).
+Each `Subscribe` stream counts against your account's one shared pool of concurrent streams, across all of its API keys, which also covers `SwapStream`, the `/ws` and `/ws/swaps` WebSockets and `/ws/ohlcv`: Free 1, Developer 10, Pro 50, Enterprise unlimited. The pool is shared across all streaming servers. A stream past the cap returns `RESOURCE_EXHAUSTED`. See [Streaming caps](/concepts/quotas-errors#streaming-caps).
 
 ## Service definition
 
@@ -2637,14 +2644,14 @@ stream.on("data", (swap) => console.log(swap));
 
 ## Tier caps
 
-| Tier | Max concurrent streams per key | `wallet_tags` filter |
+| Tier | Max concurrent streams per account | `wallet_tags` filter |
 |---|---|---|
 | Free | 1 | ignored (see below) |
 | Developer | 10 | ignored |
 | Pro | 50 | allowed |
 | Enterprise | unlimited | allowed |
 
-The cap is one pool per key, shared with `PriceStream`, the `/ws` and `/ws/swaps` WebSockets and `/ws/ohlcv` (see [Streaming caps](/concepts/quotas-errors#streaming-caps)). The pool is shared across all streaming servers. A stream past the cap returns `RESOURCE_EXHAUSTED` with `stream cap exceeded; tier=developer cap=10; shared by all of this key's WebSocket, gRPC and OHLCV streams`.
+The cap is one pool per account, shared by all of its API keys and by `PriceStream`, the `/ws` and `/ws/swaps` WebSockets and `/ws/ohlcv` (see [Streaming caps](/concepts/quotas-errors#streaming-caps)). The pool is shared across all streaming servers. A stream past the cap returns `RESOURCE_EXHAUSTED` with `stream cap exceeded; tier=developer cap=10; shared by all of this account's API keys and its WebSocket, gRPC and OHLCV streams`.
 
 ### `wallet_tags` tier gating
 
@@ -2741,7 +2748,7 @@ Without these, half-open TCP hangs (firewall idle-timeouts, NAT drops, ungracefu
 | Reconnect succeeds but no events | Forgot to re-subscribe | Re-send your subscribe message after every connect. |
 | Events stop after a key rotation | Using the old key | Update your client to the new key; old key works for 7 days during grace, then 401s mid-stream. |
 | Constant disconnects under load | Backpressure overflow | Move work off the receive loop or filter more narrowly. |
-| Closed with `1013` (`/ws/swaps`) or `4029` (`/ws/ohlcv`), or gRPC `RESOURCE_EXHAUSTED`, right after connecting | Your key's shared [stream cap](/concepts/quotas-errors#streaming-caps) is full: another WebSocket, gRPC or OHLCV stream of the same key still holds the slot | Close the stream you no longer need, wait a few seconds after a drop, and retry with a short backoff. Upgrade for a larger pool. |
+| Closed with `1013` (`/ws/swaps`) or `4029` (`/ws/ohlcv`), or gRPC `RESOURCE_EXHAUSTED`, right after connecting | Your account's shared [stream cap](/concepts/quotas-errors#streaming-caps) is full: another WebSocket, gRPC or OHLCV stream on any of your account's API keys still holds the slot | Close the stream you no longer need, wait a few seconds after a drop, and retry with a short backoff. Upgrade for a larger pool. |
 | 429 immediately on connect | Free-tier rate limit on connections | Add backoff or upgrade. |
 
 

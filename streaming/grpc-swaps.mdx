@@ -49,14 +49,14 @@ stream.on("data", (swap) => console.log(swap));
 
 ## Tier caps
 
-| Tier | Max concurrent streams per key | `wallet_tags` filter |
+| Tier | Max concurrent streams per account | `wallet_tags` filter |
 |---|---|---|
 | Free | 1 | ignored (see below) |
 | Developer | 10 | ignored |
 | Pro | 50 | allowed |
 | Enterprise | unlimited | allowed |
 
-The cap is one pool per key, shared with `PriceStream`, the `/ws` and `/ws/swaps` WebSockets and `/ws/ohlcv` (see [Streaming caps](/concepts/quotas-errors#streaming-caps)). The pool is shared across all streaming servers. A stream past the cap returns `RESOURCE_EXHAUSTED` with `stream cap exceeded; tier=developer cap=10; shared by all of this key's WebSocket, gRPC and OHLCV streams`.
+The cap is one pool per account, shared by all of its API keys and by `PriceStream`, the `/ws` and `/ws/swaps` WebSockets and `/ws/ohlcv` (see [Streaming caps](/concepts/quotas-errors#streaming-caps)). The pool is shared across all streaming servers. A stream past the cap returns `RESOURCE_EXHAUSTED` with `stream cap exceeded; tier=developer cap=10; shared by all of this account's API keys and its WebSocket, gRPC and OHLCV streams`.
 
 ### `wallet_tags` tier gating
 
