@@ -1056,7 +1056,7 @@ The `level` field bands the numeric score into four categories for UI:
 
 | `status` | Meaning |
 |---|---|
-| `ready` | All 12 signal inputs available; score is fully computed. |
+| `ready` | All 13 signal inputs available; score is fully computed. |
 | `partial_data` | At least one signal couldn't be evaluated (the underlying data isn't onboarded yet). The score still reflects the signals that *were* available; `missing_signals[]` lists which weren't ready. |
 | `no_data` | None of the signal inputs are available — typically because the mint isn't yet in `tracked_mints`. `score` is `null`. |
 
@@ -1077,7 +1077,7 @@ The seven holder-derived signals (`single_holder_50pct`, `top10_high`, `top10_ve
 
 ## Signals
 
-Twelve signals across six categories. "Graded" signals scale their contribution with the magnitude of the underlying value (e.g. `dev_held_high` contributes more when the creator holds 30% vs 6%).
+Thirteen signals across six categories. "Graded" signals scale their contribution with the magnitude of the underlying value (e.g. `dev_held_high` contributes more when the creator holds 30% vs 6%).
 
 ### Holder concentration (graded)
 
@@ -1099,8 +1099,13 @@ Twelve signals across six categories. "Graded" signals scale their contribution 
 
 | `code` | Trigger | Weight | Notes |
 |---|---|---|---|
-| `snipers_count_high` | ≥ 10 wallets bought within first 30 slots | 3500 | Graded by count (10 → 0.1, 50+ → 1.0). A fire never yields 0 contribution. |
+| `snipers_count_high` | ≥ 10 wallets bought within first 30 slots (not the creator, dev or a bundler) | 3500 | Graded by count (10 → 0.1, 50+ → 1.0). A fire never yields 0 contribution. |
 | `snipers_pct_high` | snipers hold &gt; 30% of supply | 7500 | Graded across 30–50%. |
+| `bundlers_count_high` | ≥ 3 wallets (not the creator) bought in the creation slot | 3000 | Graded by count (3 → 0.1, 20+ → 1.0). A fire never yields 0 contribution. |
+
+A **sniper** is a wallet that bought in the mint's first 30 slots, other than the creator, the dev and the mint's bundlers. A **bundler** is a wallet, other than the creator, that bought in the creation slot; there is no habitual-buyer test. A bundler is never counted as a sniper. `/intel` gives the bundler cohort `pct_bought` (the share of total supply it bought in the creation slot) and `pct_held` (the share it still holds).
+
+Both answers need the mint's launch to be in our data. For a mint that launched before our ingest began (2026-04-08), or whose launch we never saw, `tag_status` is `unknown` for `sniper` and `bundler`: the count and the shares are `null`, not 0. `unknown` means we can't tell who bought first; it is not "none" and not "not tagged yet", and retrying does not change it.
 
 ### Insider concentration (graded)
 
