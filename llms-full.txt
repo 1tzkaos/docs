@@ -992,6 +992,30 @@ stream cap exceeded; tier=free cap=1; shared by all of this key's WebSocket, gRP
 
 A slot is freed as soon as the server sees the stream close. A connection that dies without closing (a dropped NAT mapping, a laptop that went to sleep) is detected by the server, and its slot freed, within about 75 seconds for a WebSocket and about 60 seconds for gRPC. A WebSocket that sends no frame and answers none of our Pings for 75 seconds is closed with code `1011`, so keep your client library answering Pings (most do automatically). Close sockets explicitly when you can, and expect a refusal for up to that long after an unclean drop. A client that reconnects at once can also be refused while its previous connection is being torn down: wait a few seconds, or retry with a short backoff. A refusal means the pool is full, not that the server is busy, so do not retry in a tight loop.
 
+### Label a stream
+
+Give each connection a `label` to tell your own clients apart in the dashboard's [Open streams](https://dexploit.dev/dashboard/streams) page. It is optional.
+
+| Transport | Where to put it |
+|---|---|
+| `/ws`, `/ws/swaps`, `/ws/ohlcv` | query string `?label=bot-eu-1`, or the header `X-Dexploit-Label`. If you send both, the header wins. |
+| gRPC (`SwapStream`, `PriceStream`) | metadata `x-dexploit-label: bot-eu-1` |
+
+A label is 1 to 32 characters from `A-Z a-z 0-9` space `.` `_` `:` `-`. A label that breaks the rule is refused loudly: the WebSocket upgrade fails with HTTP 400, and a gRPC call fails with `INVALID_ARGUMENT`, in both cases with the rule in the message.
+
+A label is **not a secret**. It appears in the query string, so it can show up in logs on your side and ours. Never put a key, a token or personal data in it.
+
+### Streams closed from the dashboard
+
+You can close any of your open streams from the dashboard. The stream ends within about 10 seconds with:
+
+| Transport | How it arrives |
+|---|---|
+| WebSocket | close code **`4002`**, reason `closed by the account owner` |
+| gRPC | status `CANCELLED`, message `closed by the account owner` |
+
+The slot is freed, and the client that was closed (the same key, IP address and label) is then refused for 60 seconds, so a client that reconnects on its own does not take the slot straight back. The refusal looks like a full pool on that transport (see [Streaming caps](#streaming-caps)) and its reason reads `reconnect blocked for <n>s by the account owner`. Your other clients, with another IP address or label, are not affected. To stop a client for good, [revoke its key](https://dexploit.dev/dashboard/keys). Do not reconnect in a loop after a `4002` or `CANCELLED` close: it means someone on your account closed that stream on purpose.
+
 The `wallet_tags` filter is Pro+ only — on lower tiers the filter is silently dropped and the response carries `x-dexploit-tier-locked-filter: wallet_tags` metadata. See [gRPC: SwapStream](/streaming/grpc-swaps) for the full reference.
 
 ## Stale responses
@@ -1634,6 +1658,8 @@ wss://ws.dexploit.dev/ws/swaps?api_key=ohlcv_live_sk_<your_key>
 
 Each connection takes one slot from your key's shared stream pool (Free 1, Developer 10, Pro 50, Enterprise unlimited), which also covers `/ws/ohlcv` and gRPC streams. When the pool is full the server accepts the upgrade and then closes with code **`1013`** and the reason `stream cap exceeded; tier=<tier> cap=<n>; shared by all of this key's WebSocket, gRPC and OHLCV streams`. See [Streaming caps](/concepts/quotas-errors#streaming-caps).
 
+Optionally add a label so you can tell your connections apart in the dashboard: `?label=bot-eu-1` or the header `X-Dexploit-Label` (1 to 32 characters of `A-Z a-z 0-9 . _ : -` and space; it is not a secret). If an account owner closes the stream from the dashboard, it ends with code **`4002`** and the client is refused for 60 seconds. See [Label a stream](/concepts/quotas-errors#label-a-stream) and [Streams closed from the dashboard](/concepts/quotas-errors#streams-closed-from-the-dashboard).
+
 ## Subscribe
 
 After the connection is up, send a `subscribe` message. Filters are optional — empty filters mean "every swap on every pool".
@@ -2201,6 +2227,8 @@ Authorization: Bearer ohlcv_live_sk_<your_key>
 wss://ws.dexploit.dev/ws/ohlcv?api_key=ohlcv_live_sk_<your_key>
 ```
 
+Label a connection with `?label=bot-eu-1` or the header `X-Dexploit-Label` to tell your clients apart in the dashboard (optional; 1 to 32 characters of `A-Z a-z 0-9 . _ : -` and space; not a secret). A stream closed from the dashboard ends with code **`4002`**. See [Label a stream](/concepts/quotas-errors#label-a-stream).
+
 ## Subscribe
 
 After the connection is up the server sends a hello frame:
@@ -2477,6 +2505,8 @@ Server reflection is enabled, so `grpcurl grpc.dexploit.dev:443 list` resolves t
 
 Each `Subscribe` stream counts against your key's one shared pool of concurrent streams, which also covers `SwapStream`, the `/ws` and `/ws/swaps` WebSockets and `/ws/ohlcv`: Free 1, Developer 10, Pro 50, Enterprise unlimited. The pool is shared across all streaming servers. A stream past the cap returns `RESOURCE_EXHAUSTED`. See [Streaming caps](/concepts/quotas-errors#streaming-caps).
 
+To tell your clients apart in the dashboard, add the optional metadata `x-dexploit-label: bot-eu-1` (1 to 32 characters of `A-Z a-z 0-9 . _ : -` and space; it is not a secret). A stream closed from the dashboard ends with `CANCELLED`. See [Label a stream](/concepts/quotas-errors#label-a-stream).
+
 ## Service definition
 
 `PriceStream` has a single server-streaming RPC, `Subscribe`. The request selects which protocols to receive; an empty list streams all of them.
@@ -2600,6 +2630,7 @@ The `dexploit.v1.SwapStream` gRPC service delivers Solana DEX swaps in real time
 - Host: `grpc.dexploit.dev:443` (TLS)
 - Service: `dexploit.v1.SwapStream`
 - Auth: `x-api-key` metadata header (or `authorization: Bearer …`)
+- Label (optional): `x-dexploit-label` metadata, 1 to 32 characters of `A-Z a-z 0-9 . _ : -` and space. It names the stream in the dashboard's Open streams page and is not a secret. See [Label a stream](/concepts/quotas-errors#label-a-stream).
 - Proto: [`swap_stream.proto`](https://github.com/DexploitV1/Dexploit-Examples/blob/main/grpc/typescript/swaps-stream/proto/swap_stream.proto)
 
 ## RPCs
@@ -2674,7 +2705,9 @@ Clients are expected to reconnect. The current scenario where this happens in pr
 | Code | When |
 |---|---|
 | `UNAUTHENTICATED` | Missing/invalid api_key in metadata. |
-| `RESOURCE_EXHAUSTED` | Stream cap exceeded, OR slow client buffer overflow. |
+| `RESOURCE_EXHAUSTED` | Stream cap exceeded, OR slow client buffer overflow, OR the client was closed from the dashboard less than 60 seconds ago (`reconnect blocked for <n>s by the account owner`). |
+| `CANCELLED` | The account owner closed this stream from the dashboard (`closed by the account owner`). |
+| `INVALID_ARGUMENT` | The `x-dexploit-label` metadata is not 1 to 32 characters of `A-Z a-z 0-9 . _ : -` and space. |
 | `UNIMPLEMENTED` | `StreamFromCursor` (reserved for v1.1). |
 | `INTERNAL` | Server-side bug. Retry; report if persistent. |
 
@@ -2744,6 +2777,7 @@ Without these, half-open TCP hangs (firewall idle-timeouts, NAT drops, ungracefu
 | Events stop after a key rotation | Using the old key | Update your client to the new key; old key works for 7 days during grace, then 401s mid-stream. |
 | Constant disconnects under load | Backpressure overflow | Move work off the receive loop or filter more narrowly. |
 | Closed with `1013` (`/ws/swaps`) or `4029` (`/ws/ohlcv`), or gRPC `RESOURCE_EXHAUSTED`, right after connecting | Your key's shared [stream cap](/concepts/quotas-errors#streaming-caps) is full: another WebSocket, gRPC or OHLCV stream of the same key still holds the slot | Close the stream you no longer need, wait a few seconds after a drop, and retry with a short backoff. Upgrade for a larger pool. |
+| Closed with `4002` (WebSocket) or `CANCELLED` (gRPC) | An owner of the account closed the stream from the dashboard. | Do not reconnect in a loop. That client is refused for 60 seconds (`reconnect blocked for <n>s by the account owner`). To stop it for good, revoke the key. See [Streams closed from the dashboard](/concepts/quotas-errors#streams-closed-from-the-dashboard). |
 | 429 immediately on connect | Free-tier rate limit on connections | Add backoff or upgrade. |
 
 
