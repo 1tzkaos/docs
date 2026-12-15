@@ -10,6 +10,7 @@ The `dexploit.v1.SwapStream` gRPC service delivers Solana DEX swaps in real time
 - Host: `grpc.dexploit.dev:443` (TLS)
 - Service: `dexploit.v1.SwapStream`
 - Auth: `x-api-key` metadata header (or `authorization: Bearer …`)
+- Label (optional): `x-dexploit-label` metadata, 1 to 32 characters of `A-Z a-z 0-9 . _ : -` and space. It names the stream in the dashboard's Open streams page and is not a secret. See [Label a stream](/concepts/quotas-errors#label-a-stream).
 - Proto: [`swap_stream.proto`](https://github.com/DexploitV1/Dexploit-Examples/blob/main/grpc/typescript/swaps-stream/proto/swap_stream.proto)
 
 ## RPCs
@@ -84,7 +85,9 @@ Clients are expected to reconnect. The current scenario where this happens in pr
 | Code | When |
 |---|---|
 | `UNAUTHENTICATED` | Missing/invalid api_key in metadata. |
-| `RESOURCE_EXHAUSTED` | Stream cap exceeded, OR slow client buffer overflow. |
+| `RESOURCE_EXHAUSTED` | Stream cap exceeded, OR slow client buffer overflow, OR the client was closed from the dashboard less than 60 seconds ago (`reconnect blocked for <n>s by the account owner`). |
+| `CANCELLED` | The account owner closed this stream from the dashboard (`closed by the account owner`). |
+| `INVALID_ARGUMENT` | The `x-dexploit-label` metadata is not 1 to 32 characters of `A-Z a-z 0-9 . _ : -` and space. |
 | `UNIMPLEMENTED` | `StreamFromCursor` (reserved for v1.1). |
 | `INTERNAL` | Server-side bug. Retry; report if persistent. |
 

@@ -36,6 +36,8 @@ wss://ws.dexploit.dev/ws/swaps?api_key=ohlcv_live_sk_<your_key>
 
 Each connection takes one slot from your key's shared stream pool (Free 1, Developer 10, Pro 50, Enterprise unlimited), which also covers `/ws/ohlcv` and gRPC streams. When the pool is full the server accepts the upgrade and then closes with code **`1013`** and the reason `stream cap exceeded; tier=<tier> cap=<n>; shared by all of this key's WebSocket, gRPC and OHLCV streams`. See [Streaming caps](/concepts/quotas-errors#streaming-caps).
 
+Optionally add a label so you can tell your connections apart in the dashboard: `?label=bot-eu-1` or the header `X-Dexploit-Label` (1 to 32 characters of `A-Z a-z 0-9 . _ : -` and space; it is not a secret). If an account owner closes the stream from the dashboard, it ends with code **`4002`** and the client is refused for 60 seconds. See [Label a stream](/concepts/quotas-errors#label-a-stream) and [Streams closed from the dashboard](/concepts/quotas-errors#streams-closed-from-the-dashboard).
+
 ## Subscribe
 
 After the connection is up, send a `subscribe` message. Filters are optional — empty filters mean "every swap on every pool".

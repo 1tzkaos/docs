@@ -31,6 +31,8 @@ Server reflection is enabled, so `grpcurl grpc.dexploit.dev:443 list` resolves t
 
 Each `Subscribe` stream counts against your key's one shared pool of concurrent streams, which also covers `SwapStream`, the `/ws` and `/ws/swaps` WebSockets and `/ws/ohlcv`: Free 1, Developer 10, Pro 50, Enterprise unlimited. The pool is shared across all streaming servers. A stream past the cap returns `RESOURCE_EXHAUSTED`. See [Streaming caps](/concepts/quotas-errors#streaming-caps).
 
+To tell your clients apart in the dashboard, add the optional metadata `x-dexploit-label: bot-eu-1` (1 to 32 characters of `A-Z a-z 0-9 . _ : -` and space; it is not a secret). A stream closed from the dashboard ends with `CANCELLED`. See [Label a stream](/concepts/quotas-errors#label-a-stream).
+
 ## Service definition
 
 `PriceStream` has a single server-streaming RPC, `Subscribe`. The request selects which protocols to receive; an empty list streams all of them.
