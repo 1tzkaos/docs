@@ -3,6 +3,12 @@ title: "Changelog"
 description: "Changes to the Dexploit API that affect your client, newest first."
 ---
 
+<Update label="2026-12-16" description="Changed: a blocked IP address gets a 429 with Retry-After, not a timeout">
+- When the edge blocks an IP address for abusive request patterns, the API now answers every request from that address with HTTP 429, a `Retry-After` header and the error code `IP_TEMPORARILY_BLOCKED`. Before, such requests were silently dropped and timed out.
+- The block usually lasts 4 hours, and up to 24 hours for repeat offenders. `Retry-After` (also `error.retry_after`) is the seconds left and counts down. Always wait that value.
+- Requests with a valid API key that are refused as invalid input (400) no longer count toward these blocks.
+</Update>
+
 <Update label="2026-12-09" description="API change, 2026-12-09: every amount name now says its unit">
 Update, 2026-12-10: this change shipped in two parts. REST, GraphQL and the /ws/ohlcv WebSocket switched on 2026-12-09. The /ws/swaps WebSocket (including the price and rug rooms), the gRPC streams and alert payloads switch on 2026-12-10. Until then they still send the old names.
 
