@@ -73,7 +73,7 @@ The old lamports-valued `min_sol` / `max_sol` (field numbers 5 and 6) are remove
 | Pro | 50 | allowed |
 | Enterprise | unlimited | allowed |
 
-The cap is one pool per account, shared by all of its API keys and by `PriceStream`, the `/ws` and `/ws/swaps` WebSockets and `/ws/ohlcv` (see [Streaming caps](/concepts/quotas-errors#streaming-caps)). The pool is shared across all streaming servers. A stream past the cap returns `RESOURCE_EXHAUSTED` with `stream cap exceeded; tier=developer cap=10; shared by all of this key's WebSocket, gRPC and OHLCV streams`.
+The cap is one pool per account, shared by all of its API keys and by `PriceStream`, the `/ws` and `/ws/swaps` WebSockets and `/ws/ohlcv` (see [Streaming caps](/concepts/quotas-errors#streaming-caps)). The pool is shared across all streaming servers. A stream past the cap returns `RESOURCE_EXHAUSTED` with `stream cap exceeded; tier=developer cap=10; shared by this account's keys, WebSocket, gRPC and OHLCV streams`.
 
 ### `wallet_tags` tier gating
 
