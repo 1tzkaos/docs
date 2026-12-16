@@ -6,7 +6,7 @@ description: "Changes to the Dexploit API that affect your client, newest first.
 <Update label="2026-12-16" description="Changed: a blocked IP address gets a 429 with Retry-After, not a timeout">
 - When the edge blocks an IP address for abusive request patterns, the API now answers every request from that address with HTTP 429, a `Retry-After` header and the error code `IP_TEMPORARILY_BLOCKED`. Before, such requests were silently dropped and timed out.
 - The block usually lasts 4 hours, and up to 24 hours for repeat offenders. `Retry-After` (also `error.retry_after`) is the seconds left and counts down. Always wait that value.
-- Requests with a valid API key that are refused as invalid input (400) no longer count toward these blocks.
+- Requests made with a valid API key no longer count toward these blocks, whatever status they get (for example a `400` for invalid input, or a `403` `HISTORY_WINDOW_EXCEEDED` on Free).
 </Update>
 
 <Update label="2026-12-16" description="Changed: the stream cap refusal message now says the pool is per account">
