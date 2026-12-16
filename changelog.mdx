@@ -128,6 +128,15 @@ A SOL field with no SOL value is `null`, never `0`. Handle `null` before you do 
 - GraphQL `SwapConnection.totalCount`. Use `edges.length`. To page, use `pageInfo.hasNextPage`, which is exact.
 </Update>
 
+<Update label="2026-11-27" description="Changed: the stream cap is per account, not per key">
+**Changed.** Your stream cap now covers your whole account, not each API key. Every streaming connection (WebSocket, gRPC and OHLCV) on every key of the account draws from one pool. The sizes are unchanged: Free 1, Developer 10, Pro 50, Enterprise unlimited.
+
+- **When:** `/ws/ohlcv` since 2026-11-25; `/ws/swaps` and gRPC since 2026-11-27.
+
+- **If you stream on more than one key:** those keys now share one pool. A Free account can hold one stream in total, whichever key opens it.
+- **The refusal message text is unchanged:** it still says `stream cap exceeded; tier=<tier> cap=<n>; shared by all of this key's WebSocket, gRPC and OHLCV streams`, even though the pool is now per account. We will update the wording later. Close codes are unchanged: `1013` on `/ws/swaps`, `4029` on `/ws/ohlcv`, `RESOURCE_EXHAUSTED` on gRPC.
+</Update>
+
 <Update label="2026-11-19" description="Added: quote side of each pool on GET /api/v1/pairs">
 **Added.** Each pair returned for a token now says what the pool is quoted in. A pool quoted in a token other than SOL used to read like an idle SOL pool, because its `recent_volume_sol` is `0`. Five keys are added to every `Pair`; existing keys are unchanged.
 
@@ -215,6 +224,15 @@ A SOL field with no SOL value is `null`, never `0`. Handle `null` before you do 
 - **`GET /v2/pnl/wallets/{wallet}/tokens/{token}`:** `pnl_mode` is returned when `position` is `null`, as it is when there is a position.
 - **`window` and `dex` on the wallet routes:** `window` on `/wallets/{w}/pnl/basic` and `/wallets/{w}/stats` also accepts `24h` and `7d`. `dex` on `/wallets/{w}/pnl/basic`, `/stats`, `/trades` and `/holdings` takes a comma-separated list of integer IDs and/or names, as `/holdings/basic` already did; a name that is not a DEX is ignored. These worked before; they were not documented.
 - **Now documented:** `total_volume_usd` on `/wallets/{w}/pnl/basic`; `from_token` and `to_token` on each trade; `truncated` and `cost_basis_available` on `/wallets/{w}/holdings`; the `{ wallet, truncated }` answer that `/wallets/{w}/pnl/basic`, `/trades` and `/holdings/basic` send for a wallet whose history is too large to compute; `reconciled`, `reconciliation_source` and `truncated` on the `/v2/pnl/wallets/{wallet}` summary.
+</Update>
+
+<Update label="2026-10-27" description="Additive: launch_at on token objects">
+**Additive.** Token objects (`/tokens/latest`, `/tokens/multi`, `/tokens/multi/graduating`, `/tokens/multi/graduated`, `/deployer/{wallet}`) now carry the token's launch time. A client that ignores keys it does not know is unaffected.
+
+- **`launch_at`:** Unix epoch seconds when the token launched, or `null` when the launch is not known.
+- **`launch_at_source`:** how it was found: `mint_created_event`, `pool_init_event` or `unknown`.
+- **`registry_inserted_at`:** when Dexploit registered the token, the same value as `created_at`.
+- **Unchanged:** `created_at` still means when Dexploit registered the token. It is not the launch time; use `launch_at` for that.
 </Update>
 
 <Update label="2026-10-15" description="Changed: Developer rate limit allows short bursts">
