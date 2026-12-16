@@ -178,7 +178,7 @@ Paid tiers are capped by requests-per-second only, with unlimited monthly volume
 | Pro | $199/mo | 500 | unlimited | full (see [Coverage](/concepts/coverage)) |
 | Enterprise | Custom | unlimited | unlimited | full (see [Coverage](/concepts/coverage)) |
 
-Free is strict: 10 requests in any one second. Developer and Pro allow short bursts: a whole second's worth sent at once can be refused, and Developer never gets more than about 120 in any one second. Over the limit you get a 429 with `Retry-After: 1`. The Free monthly cap and history window are described in [Quotas & errors](/concepts/quotas-errors#rate-limits).
+Free is strict: 10 requests in any one second. Developer and Pro allow short bursts: a whole second's worth sent at once can be refused, and Developer never gets more than about 120 in any one second. Over the limit you get a 429 with `Retry-After: 1`. Always wait the value in `Retry-After`. The Free monthly cap and history window are described in [Quotas & errors](/concepts/quotas-errors#rate-limits).
 
 Some endpoints are tier-gated (`/tokens/{mint}/smart-money`, `/tokens/{mint}/whales`). Free callers receive HTTP 200 with `tier_locked: true` rather than 429 — see [Quotas & errors](/concepts/quotas-errors#tier-locked-features).
 
@@ -228,7 +228,7 @@ Branch on `error.code`; `error.message` is for humans. A few families are not on
 | Status | Meaning |
 | --- | --- |
 | 401 | Key missing, malformed, or revoked. |
-| 429 | RPS cap exceeded in the current window. Retry with backoff. |
+| 429 | RPS cap exceeded in the current window. Retry with backoff, waiting the seconds in `Retry-After`. |
 
 Full error catalog: see [Quotas & errors](/concepts/quotas-errors#error-codes).
 
@@ -237,6 +237,17 @@ Full error catalog: see [Quotas & errors](/concepts/quotas-errors#error-codes).
 
 # changelog
 
+
+<Update label="2026-12-16" description="Changed: a blocked IP address gets a 429 with Retry-After, not a timeout">
+- When the edge blocks an IP address for abusive request patterns, the API now answers every request from that address with HTTP 429, a `Retry-After` header and the error code `IP_TEMPORARILY_BLOCKED`. Before, such requests were silently dropped and timed out.
+- The block usually lasts 4 hours, and up to 24 hours for repeat offenders. `Retry-After` (also `error.retry_after`) is the seconds left and counts down. Always wait that value.
+- Requests made with a valid API key no longer count toward these blocks, whatever status they get (for example a `400` for invalid input, or a `403` `HISTORY_WINDOW_EXCEEDED` on Free).
+</Update>
+
+<Update label="2026-12-16" description="Changed: the stream cap refusal message now says the pool is per account">
+- The message sent when a stream is refused because your stream pool is full now reads `stream cap exceeded; tier=<tier> cap=<n>; shared by this account's keys, WebSocket, gRPC and OHLCV streams`. Before, it said `shared by all of this key's WebSocket, gRPC and OHLCV streams`, although the pool has been per account since 2026-11-27.
+- Only the text changed. The pool sizes and the close codes (`1013` on `/ws/swaps`, `4029` on `/ws/ohlcv`, `RESOURCE_EXHAUSTED` on gRPC) are the same. If your client matches on the old text, match on `stream cap exceeded` instead.
+</Update>
 
 <Update label="2026-12-09" description="API change, 2026-12-09: every amount name now says its unit">
 Update, 2026-12-10: this change shipped in two parts. REST, GraphQL and the /ws/ohlcv WebSocket switched on 2026-12-09. The /ws/swaps WebSocket (including the price and rug rooms), the gRPC streams and alert payloads switch on 2026-12-10. Until then they still send the old names.
@@ -369,7 +380,7 @@ A SOL field with no SOL value is `null`, never `0`. Handle `null` before you do 
 - **When:** `/ws/ohlcv` since 2026-11-25; `/ws/swaps` and gRPC since 2026-11-27.
 
 - **If you stream on more than one key:** those keys now share one pool. A Free account can hold one stream in total, whichever key opens it.
-- **The refusal message text is unchanged:** it still says `stream cap exceeded; tier=<tier> cap=<n>; shared by all of this key's WebSocket, gRPC and OHLCV streams`, even though the pool is now per account. We will update the wording later. Close codes are unchanged: `1013` on `/ws/swaps`, `4029` on `/ws/ohlcv`, `RESOURCE_EXHAUSTED` on gRPC.
+- **The refusal message text was unchanged at first:** until 2026-12-16 it still said `stream cap exceeded; tier=<tier> cap=<n>; shared by all of this key's WebSocket, gRPC and OHLCV streams`, even though the pool was already per account (see the 2026-12-16 entry). Close codes are unchanged: `1013` on `/ws/swaps`, `4029` on `/ws/ohlcv`, `RESOURCE_EXHAUSTED` on gRPC.
 </Update>
 
 <Update label="2026-11-19" description="Added: quote side of each pool on GET /api/v1/pairs">
@@ -891,7 +902,7 @@ Paid tiers are **capped requests-per-second with unlimited monthly usage.** The 
 
 **Developer and Pro allow short bursts.** Developer sustains 100 requests per second and Pro 500. Developer can send a short burst above its rate, but never more than about 120 in any one second. A burst bigger than the allowance can be refused even when you are under your rate over a whole second, so spread your requests across the second instead of sending a second's worth at once.
 
-Over the limit you get a 429 with `Retry-After: 1`.
+Over the limit you get a 429 with `Retry-After: 1`. Always wait the value in `Retry-After`: other 429s can carry a much longer one.
 
 **GraphQL:** each top-level field counts as one request against your per-second limit (max 10 per request), and a request your key cannot cover is refused whole with a 429. See [GraphQL](/api-reference/graphql#rate-limits).
 
@@ -925,7 +936,9 @@ On Free, `current_window_used` is the number of requests counted in the current 
 
 ## Rate limiting
 
-When you go over your tier's limit you get HTTP 429 with `code: "RATE_LIMIT_EXCEEDED"` and a `Retry-After: 1` header. Wait that long and retry; [`GET /credits`](#inspecting-your-usage) shows how much of your allowance is in use.
+When you go over your tier's limit you get HTTP 429 with `code: "RATE_LIMIT_EXCEEDED"` and a `Retry-After: 1` header. Wait that long and retry; [`GET /credits`](#inspecting-your-usage) shows how much of your allowance is in use. Other 429s can carry a much longer `Retry-After`, so always wait the number of seconds the header gives, not a fixed second.
+
+**Blocked IP address.** If the edge sees a burst of requests from one IP address that looks like probing, such as many requests with no API key or an invalid one, it blocks that address for a while. Every request from it then gets HTTP 429 with `code: "IP_TEMPORARILY_BLOCKED"`, a `Retry-After` header and `error.retry_after`, both the seconds left, counting down. The block usually lasts 4 hours, and up to 24 hours for repeat offenders. Before 2026-12-16 a blocked address was silently dropped, so requests timed out. Requests made with a valid API key do not count toward a block, whatever status they get (for example a `400` for invalid input, or a `403` `HISTORY_WINDOW_EXCEEDED` on Free).
 
 ## Free-tier monthly cap and history window
 
@@ -1003,7 +1016,7 @@ A Free account holding one `/ws/swaps` connection is therefore refused when it o
 Opening a stream when the pool is full is refused with this message:
 
 ```
-stream cap exceeded; tier=free cap=1; shared by all of this key's WebSocket, gRPC and OHLCV streams
+stream cap exceeded; tier=free cap=1; shared by this account's keys, WebSocket, gRPC and OHLCV streams
 ```
 
 | Transport | How the refusal arrives |
@@ -1035,10 +1048,11 @@ If a refresh fails or times out, the `/stats/trader` and `/swaps/trader` routes 
 | --- | --- | --- | --- |
 | `UNAUTHORIZED` | 401 | Key missing, malformed, or revoked. | Generate a new key in the dashboard. |
 | `FORBIDDEN` | 403 | Authenticated, but not allowed. | Check your tier; some endpoints require Pro or Enterprise. |
-| `RATE_LIMIT_EXCEEDED` | 429 | Over your tier's per-second limit. | Wait the `Retry-After` seconds (1) and retry. |
+| `RATE_LIMIT_EXCEEDED` | 429 | Over your tier's per-second limit. | Wait the `Retry-After` seconds (1 for this code) and retry. |
 | `MONTHLY_QUOTA_EXCEEDED` | 429 | Free tier: the 10,000-requests-per-month cap is used up. | Wait for the reset time in the response, or upgrade (`upgrade_url`). |
 | `HISTORY_WINDOW_EXCEEDED` | 403 | Free tier: the request names a time older than 14 days. | Use a time on or after `oldest_allowed`, or upgrade (`upgrade_url`). |
-| `RATE_LIMITED` | 429 | The edge's own limits: more than 500 requests per second on one key, or too many attempts on an authentication endpoint. | Back off and retry. On a 429, branch on the status, since both codes mean "slow down". |
+| `RATE_LIMITED` | 429 | The edge's own limits: more than 500 requests per second on one key, or too many attempts on an authentication endpoint. | Back off and retry. Wait the number of seconds in `Retry-After`; do not assume 1, since other 429s can carry much longer values. |
+| `IP_TEMPORARILY_BLOCKED` | 429 | Requests from your IP address matched an abuse pattern at the edge, and the address is blocked for a while (usually 4 hours, up to 24 hours for repeat offenders). | Wait the number of seconds in `Retry-After` (also `error.retry_after`) before retrying; do not retry every second. Check your client is not sending a burst of requests with no API key or an invalid one. |
 | `INVALID_PARAM` | 400 | One of your query params is wrong. | See `error.message`. The most common cause is sending `mint` to `/candles` — use `pair_address`. |
 | `MISSING_PARAM` | 400 | A required param is absent. | Add it. |
 | `NOT_FOUND` | 404 | Resource doesn't exist (e.g., unknown mint or `pair_address`), or no such path under an endpoint's prefix. A path outside the API's routes can be a 404 with an empty body instead. | Verify via [`/api/v1/pairs`](/api-reference). |
@@ -1660,7 +1674,7 @@ Authorization: Bearer ohlcv_live_sk_<your_key>
 wss://ws.dexploit.dev/ws/swaps?api_key=ohlcv_live_sk_<your_key>
 ```
 
-Each connection takes one slot from your account's shared stream pool (Free 1, Developer 10, Pro 50, Enterprise unlimited), which also covers `/ws/ohlcv`, gRPC streams and every other API key on the account. When the pool is full the server accepts the upgrade and then closes with code **`1013`** and the reason `stream cap exceeded; tier=<tier> cap=<n>; shared by all of this key's WebSocket, gRPC and OHLCV streams`. See [Streaming caps](/concepts/quotas-errors#streaming-caps).
+Each connection takes one slot from your account's shared stream pool (Free 1, Developer 10, Pro 50, Enterprise unlimited), which also covers `/ws/ohlcv`, gRPC streams and every other API key on the account. When the pool is full the server accepts the upgrade and then closes with code **`1013`** and the reason `stream cap exceeded; tier=<tier> cap=<n>; shared by this account's keys, WebSocket, gRPC and OHLCV streams`. See [Streaming caps](/concepts/quotas-errors#streaming-caps).
 
 ## Subscribe
 
@@ -2377,7 +2391,7 @@ Two independent per-connection limits apply, and a separate per-account cap on h
 | `pair_addresses` per frame | The pool count of a **single** `subscribe` / `add` / `subscribe`-replace frame. | `MAX_PAIRS_PER_SUBSCRIBE` | 1000 |
 | Live subjects per connection | The **cumulative** live `(pool × timeframe)` set across all your `add`s. | `MAX_SUBJECTS_PER_CONNECTION` | 5000 |
 
-**Stream cap per account.** `/ws/ohlcv` connections draw from the same pool as your swaps WebSocket and gRPC streams, on every API key of your account: Free 1, Developer 10, Pro 50, Enterprise unlimited (see [Streaming caps](/concepts/quotas-errors#streaming-caps)). A connection opened when the pool is full is closed immediately with code **`4029`** and the reason `stream cap exceeded; tier=<tier> cap=<n>; shared by all of this key's WebSocket, gRPC and OHLCV streams`. Unlike the errors below, this one closes the socket.
+**Stream cap per account.** `/ws/ohlcv` connections draw from the same pool as your swaps WebSocket and gRPC streams, on every API key of your account: Free 1, Developer 10, Pro 50, Enterprise unlimited (see [Streaming caps](/concepts/quotas-errors#streaming-caps)). A connection opened when the pool is full is closed immediately with code **`4029`** and the reason `stream cap exceeded; tier=<tier> cap=<n>; shared by this account's keys, WebSocket, gRPC and OHLCV streams`. Unlike the errors below, this one closes the socket.
 
 Mid-stream errors are **non-fatal** — the socket stays open and a later valid frame still works. (Only an error on the **initial** subscribe frame closes the connection, as before.)
 
@@ -2705,7 +2719,7 @@ The old lamports-valued `min_sol` / `max_sol` (field numbers 5 and 6) are remove
 | Pro | 50 | allowed |
 | Enterprise | unlimited | allowed |
 
-The cap is one pool per account, shared by all of its API keys and by `PriceStream`, the `/ws` and `/ws/swaps` WebSockets and `/ws/ohlcv` (see [Streaming caps](/concepts/quotas-errors#streaming-caps)). The pool is shared across all streaming servers. A stream past the cap returns `RESOURCE_EXHAUSTED` with `stream cap exceeded; tier=developer cap=10; shared by all of this key's WebSocket, gRPC and OHLCV streams`.
+The cap is one pool per account, shared by all of its API keys and by `PriceStream`, the `/ws` and `/ws/swaps` WebSockets and `/ws/ohlcv` (see [Streaming caps](/concepts/quotas-errors#streaming-caps)). The pool is shared across all streaming servers. A stream past the cap returns `RESOURCE_EXHAUSTED` with `stream cap exceeded; tier=developer cap=10; shared by this account's keys, WebSocket, gRPC and OHLCV streams`.
 
 ### `wallet_tags` tier gating
 

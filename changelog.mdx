@@ -3,6 +3,17 @@ title: "Changelog"
 description: "Changes to the Dexploit API that affect your client, newest first."
 ---
 
+<Update label="2026-12-16" description="Changed: a blocked IP address gets a 429 with Retry-After, not a timeout">
+- When the edge blocks an IP address for abusive request patterns, the API now answers every request from that address with HTTP 429, a `Retry-After` header and the error code `IP_TEMPORARILY_BLOCKED`. Before, such requests were silently dropped and timed out.
+- The block usually lasts 4 hours, and up to 24 hours for repeat offenders. `Retry-After` (also `error.retry_after`) is the seconds left and counts down. Always wait that value.
+- Requests made with a valid API key no longer count toward these blocks, whatever status they get (for example a `400` for invalid input, or a `403` `HISTORY_WINDOW_EXCEEDED` on Free).
+</Update>
+
+<Update label="2026-12-16" description="Changed: the stream cap refusal message now says the pool is per account">
+- The message sent when a stream is refused because your stream pool is full now reads `stream cap exceeded; tier=<tier> cap=<n>; shared by this account's keys, WebSocket, gRPC and OHLCV streams`. Before, it said `shared by all of this key's WebSocket, gRPC and OHLCV streams`, although the pool has been per account since 2026-11-27.
+- Only the text changed. The pool sizes and the close codes (`1013` on `/ws/swaps`, `4029` on `/ws/ohlcv`, `RESOURCE_EXHAUSTED` on gRPC) are the same. If your client matches on the old text, match on `stream cap exceeded` instead.
+</Update>
+
 <Update label="2026-12-09" description="API change, 2026-12-09: every amount name now says its unit">
 Update, 2026-12-10: this change shipped in two parts. REST, GraphQL and the /ws/ohlcv WebSocket switched on 2026-12-09. The /ws/swaps WebSocket (including the price and rug rooms), the gRPC streams and alert payloads switch on 2026-12-10. Until then they still send the old names.
 
@@ -134,7 +145,7 @@ A SOL field with no SOL value is `null`, never `0`. Handle `null` before you do 
 - **When:** `/ws/ohlcv` since 2026-11-25; `/ws/swaps` and gRPC since 2026-11-27.
 
 - **If you stream on more than one key:** those keys now share one pool. A Free account can hold one stream in total, whichever key opens it.
-- **The refusal message text is unchanged:** it still says `stream cap exceeded; tier=<tier> cap=<n>; shared by all of this key's WebSocket, gRPC and OHLCV streams`, even though the pool is now per account. We will update the wording later. Close codes are unchanged: `1013` on `/ws/swaps`, `4029` on `/ws/ohlcv`, `RESOURCE_EXHAUSTED` on gRPC.
+- **The refusal message text was unchanged at first:** until 2026-12-16 it still said `stream cap exceeded; tier=<tier> cap=<n>; shared by all of this key's WebSocket, gRPC and OHLCV streams`, even though the pool was already per account (see the 2026-12-16 entry). Close codes are unchanged: `1013` on `/ws/swaps`, `4029` on `/ws/ohlcv`, `RESOURCE_EXHAUSTED` on gRPC.
 </Update>
 
 <Update label="2026-11-19" description="Added: quote side of each pool on GET /api/v1/pairs">
