@@ -458,10 +458,6 @@
           "price_semantics": {
             "type": "string",
             "description": "A short, machine-readable note on how the price fields in this response are derived. Emitted on every response so a client never has to infer it from the docs. Treat it as informational text, not a stable enum — the wording may change as derivations change."
-          },
-          "since_ms": {
-            "type": "integer",
-            "description": "Present only on `/swaps` when the read was cut to a window: Unix milliseconds, the start of the window the swaps were read from. Older swaps may exist. Absent when the page is complete."
           }
         }
       },
