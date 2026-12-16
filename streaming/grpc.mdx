@@ -74,7 +74,7 @@ enum ProtocolType {
 }
 ```
 
-`price`, `token_balance`, and `sol_balance` are already decimal-adjusted doubles (not raw lamports/atomic units). `liquidity` and `creator` are protocol-specific and absent on some venues.
+`price`, `token_balance`, and `sol_balance` are already decimal-adjusted doubles (not raw lamports/atomic units). `price` is SOL per whole token (the pool's `pool_price`, otherwise the executed price, decimal-adjusted). A swap with no stateable price (a zero token amount, or unknown token decimals) is skipped: it is never sent as a raw lamports-per-atom ratio. `liquidity` and `creator` are protocol-specific and absent on some venues.
 
 ## Complete TypeScript client
 

@@ -76,7 +76,7 @@ pool and grows without bound as the pool drains.
 Those three now report a pool price rather than the ratio — see footnote 3 for
 the dates — so this gap applies to rows before them. `pool_price` still differs
 by venue and by date, so for a price that is the same everywhere use
-`price_per_token` scaled by `10^(quote_decimals − base_decimals)`, which comes
+`price_sol` (already SOL per whole token), which comes
 from the trade itself and is correct on every venue and for all history.
 
 #### <sup>2</sup> PumpSwap pools migrated from pump.fun
@@ -89,7 +89,7 @@ holding a few hundred SOL, and it grows as the pool drains: on a live row from a
 pool reporting **0.56 SOL** of reserve, `pool_price` sat **32.6× below** the price
 the same trade filled at — exactly the factor the formula predicts. Pools that
 graduated before that date, and manually-created PumpSwap pools, carry no such
-offset. `price_per_token` is unaffected either way.
+offset. `price_sol` is unaffected either way.
 
 #### <sup>3</sup> Vault-ratio venues and TVL-like reserves
 
@@ -120,11 +120,11 @@ means no price yet.
 #### <sup>4</sup> Meteora Dynamic AMM (Pools)
 
 On `meteora_pools`, liquidity sits in dynamic vaults shared across many pools, so
-no per-pool reserve is derivable from a swap: `real_sol_reserves` and
-`real_token_reserves` come back **`0`**, not absent. `pool_price` is populated,
+no per-pool reserve is derivable from a swap: `real_sol_reserves`, `real_sol_reserves_lamports` and
+`real_token_reserves_atomic` come back **`0`**, not absent. `pool_price` is populated,
 but on this venue it is not a pool ratio at all — it is that swap's own executed
 price, decimals-adjusted, so it equals
-`price_per_token × 10^(quote_decimals − base_decimals)` exactly. Add/remove-liquidity
+`price_sol` exactly. Add/remove-liquidity
 events for this venue aren't published yet.
 
 ## Endpoints affected
