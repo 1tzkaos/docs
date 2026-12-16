@@ -79,7 +79,7 @@ All filters are optional and combine as AND. Set to `null` or omit to disable.
 | `max_lamports` | `number` (lamports) | Maximum swap size in lamports, a u64 integer. Send this **or** `max_sol`. |
 | `is_buy` | `boolean` | `true` for buys only, `false` for sells only. |
 
-**A refused filter closes the connection.** A filter the server refuses (a lamports value sent in `min_sol` or `max_sol`, a `*_sol` and `*_lamports` pair that disagree, or a malformed value) gets an `INVALID_MESSAGE` frame, the firehose is cancelled, and the connection closes with code `1008`. The close reason names `min_lamports`. Fix the filter and reconnect.
+**A refused filter closes the connection.** A filter the server refuses (a lamports value sent in `min_sol` or `max_sol`, a `*_sol` and `*_lamports` pair that disagree, or a malformed value) gets an `INVALID_MESSAGE` frame, the firehose is cancelled, and the connection closes with code `1008`. When the refusal is a lamports value in `min_sol` or `max_sol`, or a `*_sol` and `*_lamports` pair that disagree, the close reason names `min_lamports` (or `max_lamports`). For a malformed value the reason is "subscribe filter refused: reconnect with a valid filter". Fix the filter and reconnect.
 
 ## Wire format gotchas
 
