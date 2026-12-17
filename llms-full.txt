@@ -238,6 +238,12 @@ Full error catalog: see [Quotas & errors](/concepts/quotas-errors#error-codes).
 # changelog
 
 
+<Update label="2026-12-17" description="Documented: `agent_trade` on REST swap rows">
+- Swap rows from the REST endpoints carry an integer `agent_trade`. It was already in the responses and is now in the OpenAPI schema.
+- `0` means undetermined. `1` means computed, and the trade is not an agent trade. `2` means a pump.fun trade whose immediate invoker is pump.fun's Mayhem program.
+- It is computed on `pumpfun` rows only. Every other venue returns `0`. Mayhem rows (`2`) carry no `price_impact_bps`.
+</Update>
+
 <Update label="2026-12-16" description="Changed: a blocked IP address gets a 429 with Retry-After, not a timeout">
 - When the edge blocks an IP address for abusive request patterns, the API now answers every request from that address with HTTP 429, a `Retry-After` header and the error code `IP_TEMPORARILY_BLOCKED`. Before, such requests were silently dropped and timed out.
 - The block usually lasts 4 hours, and up to 24 hours for repeat offenders. `Retry-After` (also `error.retry_after`) is the seconds left and counts down. Always wait that value.
