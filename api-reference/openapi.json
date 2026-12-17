@@ -426,6 +426,15 @@
             "type": "integer",
             "description": "The swap's index within its transaction, as numbered by the decoder that read it. Each decoder starts at `0`, so two swaps of one transaction on different venues can both be `0`. Among swaps read by the same decoder it follows the order they ran. Swaps from before 2026-05-30 carry `0`."
           },
+          "agent_trade": {
+            "type": "integer",
+            "enum": [
+              0,
+              1,
+              2
+            ],
+            "description": "Whether the trade was made through pump.fun's Mayhem program: `0` = undetermined, `1` = computed and not an agent trade, `2` = a pump.fun trade whose immediate invoker is pump.fun's Mayhem program. Computed on `pumpfun` rows only; every other venue is `0`. Mayhem trades (`2`) carry no `price_impact_bps`."
+          },
           "quote_mint": {
             "type": "string",
             "description": "Mint of the token the swap was priced in. Empty for a SOL-quoted swap."
