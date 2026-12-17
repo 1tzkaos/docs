@@ -1339,19 +1339,13 @@
             "type": "number"
           },
           "volume_sol": {
-            "type": [
-              "number",
-              "null"
-            ],
-            "description": "Volume in the bar, in **whole SOL** (a float). Do not divide by 1e9. `null` on a bar priced in the pool's quote token."
+            "type": "number",
+            "description": "Volume in the bar, in **whole SOL** (a float). Do not divide by 1e9."
           },
           "volume_lamports": {
-            "type": [
-              "integer",
-              "null"
-            ],
+            "type": "integer",
             "format": "int64",
-            "description": "Volume in the bar, in **lamports** (a u64 integer): `volume_sol` times 1e9. Divide by 1e9 for SOL. `null` on a bar priced in the pool's quote token."
+            "description": "Volume in the bar, in **lamports** (a u64 integer): `volume_sol` times 1e9. Divide by 1e9 for SOL."
           },
           "volume_token_atomic": {
             "type": "string",
