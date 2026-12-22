@@ -7,7 +7,7 @@
 ## Getting started
 - [Quickstart](https://docs.dexploit.dev/quickstart): get an API key, first request
 - [Authentication](https://docs.dexploit.dev/authentication): pass `?api_key=` or `Authorization: Bearer`
-- [Pay per request (x402)](https://docs.dexploit.dev/x402): no account or key; 15 GET routes under `https://api.dexploit.dev/x402/`, $0.005 or $0.01 per request in USDC on Solana or Base
+- [Pay per request (x402)](https://docs.dexploit.dev/x402): no account or key; 16 GET routes under `https://api.dexploit.dev/x402/`, $0.005, $0.01 or $0.10 per request in USDC on Solana or Base
 - [Quotas & errors](https://docs.dexploit.dev/concepts/quotas-errors): per-tier RPS; Free is 10 requests/s, 10,000 requests/month, 14 days of history
 
 ## Concepts

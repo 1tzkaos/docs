@@ -27,7 +27,7 @@ The payment facilitator pays the network fee, so your wallet needs only USDC.
 
 ## Routes and prices
 
-Prices are in USD per request, paid in USDC. All routes are `GET`. Put `https://api.dexploit.dev/x402` in front of the path. Answers have the same shape as the keyed routes in the API reference.
+Prices are in USD per request, paid in USDC. All routes are `GET`. Put `https://api.dexploit.dev/x402` in front of the path. Answers have the same shape as on the keyed routes.
 
 Only the query parameters listed here are accepted. `*` marks a required one. Some limits are lower than with a key.
 
@@ -46,6 +46,7 @@ Only the query parameters listed here are accepted. `*` marks a required one. So
 | `/swaps/token/{mint}` | $0.005 | Recent swaps for a token | `limit` (max 500), `cursor` |
 | `/swaps/{signature}` | $0.005 | Swaps in one transaction | none |
 | `/swaps/trader/{wallet}` | $0.01 | Recent swaps and trading stats of a wallet | `limit` (max 500), `cursor` |
+| `/tokens/{mint}/report` | $0.10 | Token safety report: risk level and reasons, LP burn, bundlers, first 20 buyers, top traders, creator history, past rugs, summary. Charged only when complete. | none |
 | `/pump-lifecycle` | $0.005 | Launchpad token events | `status`, `limit` (max 100), `before`, `venue` |
 | `/rugs` | $0.01 | Rug pulls from the last 7 days | `limit` (max 1000), `offset` (max 10000), `min_drained_pct` |
 
@@ -86,13 +87,15 @@ for (let attempt = 1; attempt <= 5; attempt++) {
     !res ||
     (res.status === 503 && charged === "pending") ||
     (res.status === 409 && !charged) ||
+    (res.status === 429 && !charged) ||
     (res.status >= 500 && !charged);
   if (!unclear) {
     console.log(res.status, "charged:", charged ?? "no", await res.text());
     break;
   }
   const wait = Number(res?.headers.get("retry-after") ?? 2);
-  await new Promise((resolve) => setTimeout(resolve, wait * 1000));
+  if (attempt === 5) console.log("still unclear: keep this payment and send it again later", res?.status);
+  else await new Promise((resolve) => setTimeout(resolve, wait * 1000));
 }
 ```
 
@@ -116,6 +119,8 @@ You are charged for an answer with data. You are not charged when:
 - the answer would be partial. You get `200` with `{"partial": true}`.
 - the request fails, times out, or the answer is larger than 1 MB.
 
+The token report is complete when its risk, holder list, sniper, bundler, first-buyer and top-trader checks all have an answer. LP burn, creator history or past rugs may still be unknown or unavailable in a report you pay for. Many tokens have no complete report yet: you get `{"partial": true}` and pay nothing.
+
 ## Errors and retries
 
 `X-Dexploit-Charged` is `true`, `false` or `pending`. `pending` means the payment is not confirmed yet: it may still go through.
@@ -126,15 +131,16 @@ You are charged for an answer with data. You are not charged when:
 | `200`, charged `pending` | You have the data; the payment is not confirmed yet | Do not pay again |
 | `200`, charged `false` | Empty or partial answer | Change the request |
 | `400` | Bad parameter or payment header, or an API key was sent. Not charged | Fix the request |
+| `413` | The request had a body. Not charged | Send a `GET` with no body |
 | `402` after paying | The payment was refused. Not charged | Check the balance, then sign a new payment |
 | `404` | Not a pay-per-request route, or not found | Check the path |
-| `409` | This payment is being processed, was already used for another URL, or failed | If it is being processed, send it again shortly. Otherwise sign a new one |
-| `429` | Too many requests from this wallet, or an earlier payment from it is still unconfirmed. Not charged | Wait for `Retry-After` |
+| `409` | This payment is being processed, has failed (charged `false`), or was already used: for another URL, or its answer is no longer kept | If it is being processed, send it again shortly. If it failed, sign a new one. If it was already used, check the URL and your wallet before you pay again |
+| `429` | Too many requests from your IP address or wallet, or an earlier payment from the wallet is still unconfirmed. This request was not charged | Wait for `Retry-After`. An unconfirmed payment can block its wallet for up to 7 days |
 | `503`, charged `pending` | The payment is not confirmed yet and your answer is being kept | Send the same request with the same payment. Do not pay again |
-| `503`, charged `false` | Busy, paused, or the facilitator is unavailable. Not charged | Wait for `Retry-After`, then start again |
-| `502`, `504`, charged `false` | The data could not be fetched. Not charged | Try again later |
+| `503`, charged `false` | Busy, payments on this network are paused, or the facilitator is unavailable. Not charged | Wait for `Retry-After` if there is one, then start again |
+| Any other error, charged `false` (such as `502` or `504`) | The data could not be fetched. Not charged | Try again later |
 | No answer, or a `5xx` without `X-Dexploit-Charged` | Unknown | Send the same request with the same payment |
 
-Sending the same payment to the same URL again never charges twice. A paid answer can be fetched again that way for 10 minutes, or for 24 hours if it never reached you.
+Sending the same payment to the same URL again never charges twice. A paid answer can be fetched again that way for 10 minutes. One that never reached you is kept for up to 24 hours.
 
-Each wallet may make up to 5 paid requests per second, and gets up to 20 uncharged answers per minute before it is slowed down.
+Limits: 10 requests per second per IP address, and 5 paid requests per second per wallet. After 20 uncharged answers within a minute, a wallet gets `429` for a while.
