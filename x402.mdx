@@ -1,0 +1,140 @@
+---
+title: "Pay per request (x402)"
+description: "Call selected Dexploit routes without an account or API key, paying per request in USDC on Solana or Base over x402."
+---
+
+[x402](https://www.x402.org) is a way to pay for one HTTP request. You call a route, the server answers `402 Payment Required` with the price, your client signs a USDC payment and sends the request again. No account or API key is needed.
+
+It is meant for agents and occasional use. API keys and [plans](/authentication#tiers-and-limits) are unchanged, and regular use costs less with a key.
+
+## How a request is paid
+
+1. `GET https://api.dexploit.dev/x402/<route>`. The answer is `402`, with the accepted payments in the `PAYMENT-REQUIRED` header.
+2. Sign one of them with an x402 client.
+3. Send the same request with the signature in the `PAYMENT-SIGNATURE` header.
+4. You get the data. `X-Dexploit-Charged` says whether you were charged, and `PAYMENT-RESPONSE` carries the transaction.
+
+Do not send an API key to `/x402`. A request that carries one is refused with `400`.
+
+## Networks and token
+
+| Network | Token |
+| --- | --- |
+| Solana | USDC |
+| Base | USDC |
+
+The payment facilitator pays the network fee, so your wallet needs only USDC.
+
+## Routes and prices
+
+Prices are in USD per request, paid in USDC. All routes are `GET`. Put `https://api.dexploit.dev/x402` in front of the path. Answers have the same shape as the keyed routes in the API reference.
+
+Only the query parameters listed here are accepted. `*` marks a required one. Some limits are lower than with a key.
+
+| Route | Price | What you get | Query parameters |
+| --- | --- | --- | --- |
+| `/api/v1/candles` | $0.005 | Candles for one pool | `pair_address`\*, `timeframe`\*, `start`, `end`, `limit` (max 2000), `denomination` |
+| `/api/v1/candles/latest` | $0.005 | Newest candles for one pool | `pair_address`\*, `timeframe`\*, `limit` (max 2000), `denomination` |
+| `/api/v1/top-movers` | $0.005 | Biggest gainers and losers | `timeframe`\*, `protocol`, `limit` (max 200) |
+| `/trending` | $0.005 | Trending tokens | `window`, `limit` (max 200), `offset` (max 200), `include_score`, `sector`, `include_rugged`, `extra_windows` |
+| `/tokens/{mint}` | $0.005 | Token metadata and audit flags | none |
+| `/tokens/{mint}/intel` | $0.01 | Holders, dev history, liquidity and risk summary | none |
+| `/tokens/{mint}/risk` | $0.005 | Rug-risk score and signals | none |
+| `/price/multi` | $0.005 | Latest price for up to 100 tokens | `tokens`\* (comma separated) |
+| `/stats/token/{mint}` | $0.005 | Swap counts, volume and traders for a token | none |
+| `/swaps/whale` | $0.005 | Large swaps | `min_sol` (at least 1), `token`, `limit` (max 500) |
+| `/swaps/token/{mint}` | $0.005 | Recent swaps for a token | `limit` (max 500), `cursor` |
+| `/swaps/{signature}` | $0.005 | Swaps in one transaction | none |
+| `/swaps/trader/{wallet}` | $0.01 | Recent swaps and trading stats of a wallet | `limit` (max 500), `cursor` |
+| `/pump-lifecycle` | $0.005 | Launchpad token events | `status`, `limit` (max 100), `before`, `venue` |
+| `/rugs` | $0.01 | Rug pulls from the last 7 days | `limit` (max 1000), `offset` (max 10000), `min_drained_pct` |
+
+The same list in machine-readable form is at `https://api.dexploit.dev/openapi.json`.
+
+## Client example
+
+This pays with USDC on Base from the wallet in `EVM_PRIVATE_KEY`. Use a separate wallet that holds only what you plan to spend.
+
+```bash
+npm install @x402/core@2.35.0 @x402/evm@2.35.0 viem
+```
+
+```javascript pay.mjs
+import { x402Client } from "@x402/core/client";
+import { decodePaymentRequiredHeader, encodePaymentSignatureHeader } from "@x402/core/http";
+import { registerExactEvmScheme } from "@x402/evm/exact/client";
+import { privateKeyToAccount } from "viem/accounts";
+
+const client = new x402Client();
+registerExactEvmScheme(client, { signer: privateKeyToAccount(process.env.EVM_PRIVATE_KEY) });
+
+const url = "https://api.dexploit.dev/x402/swaps/token/DezXAZ8z7PnrnRJjz3wXBoRgixCA6xjnB7YaB1pPB263?limit=10";
+
+// 1. Ask. The answer is 402 with the price.
+const offer = await fetch(url);
+if (offer.status !== 402) throw new Error(`expected 402, got ${offer.status}: ${await offer.text()}`);
+const required = decodePaymentRequiredHeader(offer.headers.get("payment-required"));
+
+// 2. Sign once. Every retry below sends this same payment.
+const payment = encodePaymentSignatureHeader(await client.createPaymentPayload(required));
+
+// 3. Send it, and retry while it is unclear whether it went through.
+for (let attempt = 1; attempt <= 5; attempt++) {
+  const res = await fetch(url, { headers: { "PAYMENT-SIGNATURE": payment } }).catch(() => undefined);
+  const charged = res?.headers.get("x-dexploit-charged");
+  const unclear =
+    !res ||
+    (res.status === 503 && charged === "pending") ||
+    (res.status === 409 && !charged) ||
+    (res.status >= 500 && !charged);
+  if (!unclear) {
+    console.log(res.status, "charged:", charged ?? "no", await res.text());
+    break;
+  }
+  const wait = Number(res?.headers.get("retry-after") ?? 2);
+  await new Promise((resolve) => setTimeout(resolve, wait * 1000));
+}
+```
+
+To pay from a Solana wallet, install `@x402/svm@2.35.0 @solana/kit @scure/base` and register this signer in place of the Base one:
+
+```javascript
+import { createKeyPairSignerFromBytes } from "@solana/kit";
+import { base58 } from "@scure/base";
+import { registerExactSvmScheme } from "@x402/svm/exact/client";
+
+registerExactSvmScheme(client, {
+  signer: await createKeyPairSignerFromBytes(base58.decode(process.env.SVM_PRIVATE_KEY)),
+});
+```
+
+## When you are charged
+
+You are charged for an answer with data. You are not charged when:
+
+- the answer is empty. You get `200` with `{"empty": true}`.
+- the answer would be partial. You get `200` with `{"partial": true}`.
+- the request fails, times out, or the answer is larger than 1 MB.
+
+## Errors and retries
+
+`X-Dexploit-Charged` is `true`, `false` or `pending`. `pending` means the payment is not confirmed yet: it may still go through.
+
+| What you see | What it means | What to do |
+| --- | --- | --- |
+| `200`, charged `true` | Paid | Nothing |
+| `200`, charged `pending` | You have the data; the payment is not confirmed yet | Do not pay again |
+| `200`, charged `false` | Empty or partial answer | Change the request |
+| `400` | Bad parameter or payment header, or an API key was sent. Not charged | Fix the request |
+| `402` after paying | The payment was refused. Not charged | Check the balance, then sign a new payment |
+| `404` | Not a pay-per-request route, or not found | Check the path |
+| `409` | This payment is being processed, was already used for another URL, or failed | If it is being processed, send it again shortly. Otherwise sign a new one |
+| `429` | Too many requests from this wallet, or an earlier payment from it is still unconfirmed. Not charged | Wait for `Retry-After` |
+| `503`, charged `pending` | The payment is not confirmed yet and your answer is being kept | Send the same request with the same payment. Do not pay again |
+| `503`, charged `false` | Busy, paused, or the facilitator is unavailable. Not charged | Wait for `Retry-After`, then start again |
+| `502`, `504`, charged `false` | The data could not be fetched. Not charged | Try again later |
+| No answer, or a `5xx` without `X-Dexploit-Charged` | Unknown | Send the same request with the same payment |
+
+Sending the same payment to the same URL again never charges twice. A paid answer can be fetched again that way for 10 minutes, or for 24 hours if it never reached you.
+
+Each wallet may make up to 5 paid requests per second, and gets up to 20 uncharged answers per minute before it is slowed down.
