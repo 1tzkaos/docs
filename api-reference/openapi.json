@@ -9025,7 +9025,7 @@
     "/wallets/{w}/trades": {
       "get": {
         "summary": "Wallet trade history with per-trade PnL",
-        "description": "Cursor-paginated trade history for a wallet, newest first. Per-trade `pnl_delta_sol` is the FIFO realized gain/loss on sells; `null` on buys.\n\nFilter by `from_token` or `to_token` to scope to a specific mint; both filter on the swap's token mint.\n\n`hide_arb` and `parse_jupiter` are reserved: accepted but currently have no effect. The response always includes a `coverage_note` saying so.\n\nResponse cached 30 seconds.",
+        "description": "Cursor-paginated trade history for a wallet, newest first. Per-trade `pnl_delta_sol` is the FIFO realized gain/loss on sells; `null` on buys.\n\nFilter by `from_token` or `to_token` to scope to a specific mint; both filter on the swap's token mint.\n\n`hide_arb` and `parse_jupiter` are reserved: accepted but currently have no effect. The response always includes a `coverage_note` saying so.\n\nResponse cached 30 seconds.\n\nOn Free, only trades from the last 14 days are listed.",
         "operationId": "getWalletTrades",
         "tags": [
           "Wallet portfolio"
@@ -9058,7 +9058,7 @@
             "schema": {
               "type": "integer"
             },
-            "description": "Cursor — Unix epoch milliseconds. Returns trades strictly older than this timestamp. Use `next_before` from the previous response."
+            "description": "Cursor — Unix epoch milliseconds. Returns trades strictly older than this timestamp. Use `next_before` from the previous response.\n\nOn Free, a value older than 14 days returns `403 HISTORY_WINDOW_EXCEEDED`."
           },
           {
             "name": "from_token",
@@ -9107,6 +9107,9 @@
           }
         ],
         "responses": {
+          "403": {
+            "description": "Free plan only: the request names a time older than the 14-day history window (`HISTORY_WINDOW_EXCEEDED`). The error carries `oldest_allowed`, `window_days` and `upgrade_url`."
+          },
           "200": {
             "description": "Trade history page",
             "content": {
@@ -9160,7 +9163,7 @@
     "/wallets/{w}/chart": {
       "get": {
         "summary": "Daily portfolio value chart",
-        "description": "**Deprecated.** Use [`GET /v2/pnl/wallets/{wallet}/chart`](#tag/wallet-pnl-v2/get/v2/pnl/wallets/{wallet}/chart) instead: it returns a PnL chart (realized, unrealized and value per day) with a summary header, where this endpoint returns only the daily portfolio value.\n\nReturns a daily portfolio-value series for the wallet. Past days are fixed once written. Missing days are computed on request from the wallet's swaps and priced with daily closes. Today is returned as `today` with `provisional: true`, valued at current prices. The assembled series is fresh for 5 minutes, then served for up to 60 s more with `X-Cache: stale` while it refreshes.\n\n`value_usd` uses the **current** SOL/USD rate for all points, including historical ones. Apply your own historical SOL/USD to `value_sol` if you need historically accurate USD values.\n\nSee [Wallet portfolio](/concepts/wallet-portfolio#chart-freshness) for the full freshness model.",
+        "description": "**Deprecated.** Use [`GET /v2/pnl/wallets/{wallet}/chart`](#tag/wallet-pnl-v2/get/v2/pnl/wallets/{wallet}/chart) instead: it returns a PnL chart (realized, unrealized and value per day) with a summary header, where this endpoint returns only the daily portfolio value.\n\nReturns a daily portfolio-value series for the wallet. Past days are fixed once written. Missing days are computed on request from the wallet's swaps and priced with daily closes. Today is returned as `today` with `provisional: true`, valued at current prices. The assembled series is fresh for 5 minutes, then served for up to 60 s more with `X-Cache: stale` while it refreshes.\n\n`value_usd` uses the **current** SOL/USD rate for all points, including historical ones. Apply your own historical SOL/USD to `value_sol` if you need historically accurate USD values.\n\nSee [Wallet portfolio](/concepts/wallet-portfolio#chart-freshness) for the full freshness model.\n\nOn Free, send no `window`, or `all`: the series covers the last 14 days. `30d`, `90d` and `1y` return `403 HISTORY_WINDOW_EXCEEDED`.",
         "deprecated": true,
         "operationId": "getWalletChart",
         "tags": [
@@ -9190,10 +9193,13 @@
               ],
               "default": "90d"
             },
-            "description": "How far back to go. `all` returns every day since the wallet's first indexed trade."
+            "description": "How far back to go. `all` returns every day since the wallet's first indexed trade (on Free, the last 14 days)."
           }
         ],
         "responses": {
+          "403": {
+            "description": "Free plan only: the request names a time older than the 14-day history window (`HISTORY_WINDOW_EXCEEDED`). The error carries `oldest_allowed`, `window_days` and `upgrade_url`."
+          },
           "200": {
             "description": "Portfolio chart series",
             "content": {
@@ -9840,7 +9846,7 @@
     "/v2/pnl/wallets/{wallet}/positions": {
       "get": {
         "summary": "List a wallet's positions",
-        "description": "Paginated cost-basis positions for a wallet. `min_value_sol` is applied **after** read-time pricing on `current_value_sol`.\n\n`total` counts the SAME set `positions[]` is paged out of, so any `offset < total` has rows behind it. For `status=open` that set is *ledger position AND still held on chain as of the newest reconciliation pass* — it is therefore NOT the wallet's on-chain position count. `onchain_held_count` is that count, and `unmatched_onchain_count` is how many held mints have no position row at all and so cannot be returned here at any offset. Both are `null` when `reconciled` is `false`.",
+        "description": "Paginated cost-basis positions for a wallet. `min_value_sol` is applied **after** read-time pricing on `current_value_sol`.\n\n`total` counts the SAME set `positions[]` is paged out of, so any `offset < total` has rows behind it. For `status=open` that set is *ledger position AND still held on chain as of the newest reconciliation pass* — it is therefore NOT the wallet's on-chain position count. `onchain_held_count` is that count, and `unmatched_onchain_count` is how many held mints have no position row at all and so cannot be returned here at any offset. Both are `null` when `reconciled` is `false`.\n\nOn Free, closed positions are limited to those last traded in the last 14 days. Open positions are all listed.",
         "operationId": "getPnlV2Positions",
         "tags": [
           "Wallet PnL (v2)"
@@ -10167,7 +10173,7 @@
     "/v2/pnl/wallets/{wallet}/history": {
       "get": {
         "summary": "Daily PnL history series",
-        "description": "Compute-on-read daily PnL series. `from`/`to` are inclusive UTC `YYYY-MM-DD`. Sparse — one point per active day. Malformed dates return `400`. Fresh for 30 s, then served for up to 60 s more with `X-Cache: stale` while it refreshes.",
+        "description": "Compute-on-read daily PnL series. `from`/`to` are inclusive UTC `YYYY-MM-DD`. Sparse — one point per active day. Malformed dates return `400`. Fresh for 30 s, then served for up to 60 s more with `X-Cache: stale` while it refreshes.\n\nOn Free, the series starts no earlier than 14 days ago; `best_day`, `worst_day` and `point_count` cover the days returned.",
         "operationId": "getPnlV2History",
         "tags": [
           "Wallet PnL (v2)"
@@ -10189,7 +10195,7 @@
             "schema": {
               "type": "string"
             },
-            "description": "Inclusive start date (UTC, `YYYY-MM-DD`)."
+            "description": "Inclusive start date (UTC, `YYYY-MM-DD`). On Free, a day more than 13 days before today (UTC) returns `403 HISTORY_WINDOW_EXCEEDED`."
           },
           {
             "name": "to",
@@ -10198,7 +10204,7 @@
             "schema": {
               "type": "string"
             },
-            "description": "Inclusive end date (UTC, `YYYY-MM-DD`)."
+            "description": "Inclusive end date (UTC, `YYYY-MM-DD`). On Free, a day more than 13 days before today (UTC) returns `403 HISTORY_WINDOW_EXCEEDED`."
           },
           {
             "name": "pnl_mode",
@@ -10217,6 +10223,9 @@
           }
         ],
         "responses": {
+          "403": {
+            "description": "Free plan only: the request names a time older than the 14-day history window (`HISTORY_WINDOW_EXCEEDED`). The error carries `oldest_allowed`, `window_days` and `upgrade_url`."
+          },
           "200": {
             "description": "Daily series",
             "content": {
@@ -10304,7 +10313,7 @@
     "/v2/pnl/wallets/{wallet}/chart": {
       "get": {
         "summary": "PnL chart + summary header",
-        "description": "Same compute-on-read daily series as `/history`, chart-shaped (`t`/`realized`/`unrealized`/`value`) plus a summary header whose `unrealized_sol` is read-time spot (reconciles with `/v2/pnl/wallets/{wallet}`). Fresh for 30 s, then served for up to 60 s more with `X-Cache: stale` while it refreshes.",
+        "description": "Same compute-on-read daily series as `/history`, chart-shaped (`t`/`realized`/`unrealized`/`value`) plus a summary header whose `unrealized_sol` is read-time spot (reconciles with `/v2/pnl/wallets/{wallet}`). Fresh for 30 s, then served for up to 60 s more with `X-Cache: stale` while it refreshes.\n\nOn Free, the series starts no earlier than 14 days ago; `best_day`, `worst_day` and `point_count` cover the days returned.",
         "operationId": "getPnlV2Chart",
         "tags": [
           "Wallet PnL (v2)"
@@ -10326,7 +10335,7 @@
             "schema": {
               "type": "string"
             },
-            "description": "Inclusive start date (UTC, `YYYY-MM-DD`)."
+            "description": "Inclusive start date (UTC, `YYYY-MM-DD`). On Free, a day more than 13 days before today (UTC) returns `403 HISTORY_WINDOW_EXCEEDED`."
           },
           {
             "name": "to",
@@ -10335,7 +10344,7 @@
             "schema": {
               "type": "string"
             },
-            "description": "Inclusive end date (UTC, `YYYY-MM-DD`)."
+            "description": "Inclusive end date (UTC, `YYYY-MM-DD`). On Free, a day more than 13 days before today (UTC) returns `403 HISTORY_WINDOW_EXCEEDED`."
           },
           {
             "name": "pnl_mode",
@@ -10354,6 +10363,9 @@
           }
         ],
         "responses": {
+          "403": {
+            "description": "Free plan only: the request names a time older than the 14-day history window (`HISTORY_WINDOW_EXCEEDED`). The error carries `oldest_allowed`, `window_days` and `upgrade_url`."
+          },
           "200": {
             "description": "Chart + summary",
             "content": {
@@ -10552,7 +10564,7 @@
             "schema": {
               "type": "string"
             },
-            "description": "Inclusive start date (UTC, `YYYY-MM-DD`)."
+            "description": "Inclusive start date (UTC, `YYYY-MM-DD`). On Free, a day more than 13 days before today (UTC) returns `403 HISTORY_WINDOW_EXCEEDED`."
           },
           {
             "name": "to",
@@ -10561,7 +10573,7 @@
             "schema": {
               "type": "string"
             },
-            "description": "Inclusive end date (UTC, `YYYY-MM-DD`)."
+            "description": "Inclusive end date (UTC, `YYYY-MM-DD`). On Free, a day more than 13 days before today (UTC) returns `403 HISTORY_WINDOW_EXCEEDED`."
           },
           {
             "name": "pnl_mode",
@@ -10580,6 +10592,9 @@
           }
         ],
         "responses": {
+          "403": {
+            "description": "Free plan only: the request names a time older than the 14-day history window (`HISTORY_WINDOW_EXCEEDED`). The error carries `oldest_allowed`, `window_days` and `upgrade_url`."
+          },
           "200": {
             "description": "Performance analytics",
             "content": {
@@ -11094,7 +11109,7 @@
     "/v2/pnl/tokens/{token}/first-buyers": {
       "get": {
         "summary": "Token first buyers",
-        "description": "Earliest buyers of a token, ordered by (first_buy_ts, first_slot, first_sig). With `enrich=1`, each buyer's current (wallet, mint) PnL is attached. Cached 60s.",
+        "description": "Earliest buyers of a token, ordered by (first_buy_ts, first_slot, first_sig). With `enrich=1`, each buyer's current (wallet, mint) PnL is attached. Cached 60s.\n\nOn Free, only buyers whose first buy is in the last 14 days are listed, so the list can be empty.",
         "operationId": "getPnlV2FirstBuyers",
         "tags": [
           "Wallet PnL (v2)"
@@ -12323,7 +12338,7 @@
     "/v2/pnl/leaderboard/kols/calendar": {
       "get": {
         "summary": "KOL realized-PnL heatmap calendar",
-        "description": "Realized-only heatmap (rows = top-N KOLs, cols = days). Range defaults to the last 30 days, hard-capped at 90 days. `from > to` or a span > 90 days returns `400`. Cached 300s, single-flighted.",
+        "description": "Realized-only heatmap (rows = top-N KOLs, cols = days). Range defaults to the last 30 days, hard-capped at 90 days. `from > to` or a span > 90 days returns `400`. Cached 300s, single-flighted.\n\nOn Free, days older than 14 days are left out.",
         "operationId": "getLeaderboardKolsCalendar",
         "tags": [
           "Leaderboards & KOLs"
@@ -12336,7 +12351,7 @@
             "schema": {
               "type": "string"
             },
-            "description": "Inclusive start date (UTC, `YYYY-MM-DD`). Defaults to `to`−30d."
+            "description": "Inclusive start date (UTC, `YYYY-MM-DD`). Defaults to `to`−30d. On Free, a day more than 13 days before today (UTC) returns `403 HISTORY_WINDOW_EXCEEDED`."
           },
           {
             "name": "to",
@@ -12345,7 +12360,7 @@
             "schema": {
               "type": "string"
             },
-            "description": "Inclusive end date (UTC, `YYYY-MM-DD`). Defaults to today UTC."
+            "description": "Inclusive end date (UTC, `YYYY-MM-DD`). Defaults to today UTC. On Free, a day more than 13 days before today (UTC) returns `403 HISTORY_WINDOW_EXCEEDED`."
           },
           {
             "name": "pnl_mode",
@@ -12376,6 +12391,9 @@
           }
         ],
         "responses": {
+          "403": {
+            "description": "Free plan only: the request names a time older than the 14-day history window (`HISTORY_WINDOW_EXCEEDED`). The error carries `oldest_allowed`, `window_days` and `upgrade_url`."
+          },
           "200": {
             "description": "Calendar heatmap",
             "content": {
@@ -12468,7 +12486,7 @@
             "schema": {
               "type": "string"
             },
-            "description": "UTC day (`YYYY-MM-DD`). Defaults to yesterday UTC."
+            "description": "UTC day (`YYYY-MM-DD`). Defaults to yesterday UTC. On Free, a day more than 13 days before today (UTC) returns `403 HISTORY_WINDOW_EXCEEDED`."
           },
           {
             "name": "pnl_mode",
@@ -12522,6 +12540,9 @@
           }
         ],
         "responses": {
+          "403": {
+            "description": "Free plan only: the request names a time older than the 14-day history window (`HISTORY_WINDOW_EXCEEDED`). The error carries `oldest_allowed`, `window_days` and `upgrade_url`."
+          },
           "200": {
             "description": "Day ranking",
             "content": {

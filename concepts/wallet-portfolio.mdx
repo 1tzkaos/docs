@@ -37,6 +37,8 @@ When you request the chart:
 2. **Missing days are computed on request.** If days are missing between the last stored point and yesterday (because the wallet hasn't been queried recently), they are computed now: the wallet's swaps up to the end of each day are replayed through the FIFO engine and the resulting holdings are priced at that day's close. They are stored, so the next request is faster.
 3. **Today is computed, not stored.** The current day hasn't closed. It appears in the response as `today` with `provisional: true`, valued at current prices rather than a daily close.
 
+On Free, the series covers the last 14 days: send no `window`, or `all`. `30d`, `90d` and `1y` return `403 HISTORY_WINDOW_EXCEEDED` ([history window](/concepts/quotas-errors#free-tier-monthly-cap-and-history-window)).
+
 Closed days never go stale. The assembled series is kept for 5 minutes, so today's point can be that old; for up to 60 seconds after that it is served at once with `X-Cache: stale` while it refreshes (see [Stale responses](/concepts/quotas-errors#stale-responses)).
 
 **USD basis note.** `value_usd` in the series uses the **current** SOL/USD rate for all points, including historical ones. Dexploit does not keep a daily SOL/USD history. If you need historically accurate USD values, apply your own SOL/USD rate to `value_sol`, which is computed from actual historical prices.
@@ -50,6 +52,8 @@ The response always includes a `warning` field stating that this is basic FIFO r
 FIFO is a good approximation for single-wallet trading activity, but it misses cross-wallet position transfers and is not suitable for tax calculations. For position-level cost basis use `GET /v2/pnl/wallets/{wallet}`.
 
 ## Reserved parameters on trade history
+
+On Free, `/wallets/{w}/trades` lists the last 14 days only, and an older `before` returns `403 HISTORY_WINDOW_EXCEEDED`.
 
 `/wallets/{w}/trades` accepts `hide_arb` and `parse_jupiter` query parameters. They are reserved: they are accepted without error but currently have no effect. The response includes a `coverage_note` saying so.
 
