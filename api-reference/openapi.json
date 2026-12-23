@@ -747,6 +747,20 @@
             "type": "number",
             "description": "Window volume in SOL — the source-of-truth value behind `volume_usd`."
           },
+          "round_trip_volume_sol": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "SOL volume in the window that was bought and sold back in one transaction: for each transaction and pool, twice the smaller of the SOL bought and the SOL sold. See [Round-trip volume](/concepts/swap-event-ohlcv#round-trip-volume). Served on the `1h`, `4h` and `24h` windows. **null** (not 0) on every other window and when it is not known."
+          },
+          "volume_ex_round_trips_sol": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "`volume_sol` minus `round_trip_volume_sol`. Served on the `1h`, `4h` and `24h` windows. **null** (not 0) on every other window and when it is not known."
+          },
           "trending_score": {
             "type": "number",
             "description": "Composite score (only present when `include_score=true`). Higher = more momentum."
@@ -3915,6 +3929,20 @@
             "type": "number",
             "description": "Volume for the window named by `volumeWindow`, for this mint.\n\n**Default when `volumeWindow` is absent: `24h`.** This is the same on every path that serves the field — `POST /screener`, its `GET /search` alias, and the text-search path — so the number means the same thing wherever you read it. It is also the field the screener sorts by when you do not pass `sort`, so the default window and the default ordering agree.\n\nOnly `5m`, `1h` and `24h` are stored. `15m` and `6h` are accepted for compatibility, resolve to the nearest stored window (`1h` and `24h` respectively), and add an `unsupported_window:<value>` entry to `warnings[]` — the response is still a 200. An unrecognised value resolves to `24h` with the same warning.\n\nThe `volume_sol` range filter is applied to this same resolved column, so a `minVolume`/`maxVolume` bound always constrains the window you are shown rather than a different one."
           },
+          "round_trip_volume_sol": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "SOL volume in the window that was bought and sold back in one transaction: for each transaction and pool, twice the smaller of the SOL bought and the SOL sold. See [Round-trip volume](/concepts/swap-event-ohlcv#round-trip-volume). Same window as `volume_sol`; `POST /screener` only, not on `GET /search`. **null** (not 0) on the `5m` window and when it is not known."
+          },
+          "volume_ex_round_trips_sol": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "`volume_sol` minus `round_trip_volume_sol`. Same window as `volume_sol`; `POST /screener` only, not on `GET /search`. **null** (not 0) on the `5m` window and when it is not known."
+          },
           "price_per_token": {
             "type": "number",
             "description": "Price in **lamports per atomic token unit** (1 SOL = 1e9 lamports). For SOL per whole token, scale by `10**(quote_decimals - base_decimals)` (this field is not renamed; for SOL per whole token on a swap row, read `Swap.price_sol`)."
@@ -4044,6 +4072,20 @@
             "type": "number",
             "description": "Volume for the window named by `volumeWindow`, for this mint.\n\n**Default when `volumeWindow` is absent: `24h`.** This is the same on every path that serves the field — `POST /screener`, its `GET /search` alias, and the text-search path — so the number means the same thing wherever you read it. It is also the field the screener sorts by when you do not pass `sort`, so the default window and the default ordering agree.\n\nOnly `5m`, `1h` and `24h` are stored. `15m` and `6h` are accepted for compatibility, resolve to the nearest stored window (`1h` and `24h` respectively), and add an `unsupported_window:<value>` entry to `warnings[]` — the response is still a 200. An unrecognised value resolves to `24h` with the same warning.\n\nThe `volume_sol` range filter is applied to this same resolved column, so a `minVolume`/`maxVolume` bound always constrains the window you are shown rather than a different one."
           },
+          "round_trip_volume_sol": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "SOL volume in the window that was bought and sold back in one transaction: for each transaction and pool, twice the smaller of the SOL bought and the SOL sold. See [Round-trip volume](/concepts/swap-event-ohlcv#round-trip-volume). Same window as `volume_sol`; `POST /screener` only, not on `GET /search`. **null** (not 0) on the `5m` window and when it is not known."
+          },
+          "volume_ex_round_trips_sol": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "`volume_sol` minus `round_trip_volume_sol`. Same window as `volume_sol`; `POST /screener` only, not on `GET /search`. **null** (not 0) on the `5m` window and when it is not known."
+          },
           "price_per_token": {
             "type": "number",
             "description": "Price in lamports per atomic token unit (1 SOL = 1e9 lamports). Not the same unit as `Swap.price_sol`, which is already SOL per whole token."
@@ -4107,6 +4149,18 @@
               }
             },
             "description": "Bound the window volume. `window` selects which stored window the bound applies to and **defaults to `24h`** when omitted, matching `results[].volume_sol`; the bound and the value you are shown are always the same column. Stored windows are `5m`, `1h` and `24h`; `15m` and `6h` resolve to `1h` and `24h` and add `unsupported_window:<value>` to `warnings[]`."
+          },
+          "volume_ex_round_trips_sol": {
+            "type": "object",
+            "properties": {
+              "min": {
+                "type": "number"
+              },
+              "max": {
+                "type": "number"
+              }
+            },
+            "description": "Bound `results[].volume_ex_round_trips_sol`, over the window set by `volume_sol.window` (default `24h`). `POST /screener` only. A token whose value is `null` matches no bound. With the `5m` window, or while the data is not available, the filter is ignored and `unsupported_filter:volume_ex_round_trips_sol` is added to `warnings[]`."
           },
           "age_hours": {
             "type": "object",
@@ -4417,7 +4471,7 @@
         "properties": {
           "by": {
             "type": "string",
-            "description": "Sort key (e.g. `volume_sol`, `market_cap`, `holders`, `change_pct`, `trending_score`, `age_hours`)."
+            "description": "Sort key (e.g. `volume_sol`, `volume_ex_round_trips_sol`, `market_cap`, `holders`, `change_pct`, `trending_score`, `age_hours`). With `volume_ex_round_trips_sol`, tokens whose value is `null` come last in both directions; when that key cannot be used, results come in the default order with `unsupported_sort:volume_ex_round_trips_sol` in `warnings[]`."
           },
           "order": {
             "type": "string",
