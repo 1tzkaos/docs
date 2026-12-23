@@ -238,6 +238,15 @@ Full error catalog: see [Quotas & errors](/concepts/quotas-errors#error-codes).
 # changelog
 
 
+<Update label="Release date to be set" description="Changed: wallet PnL now counts venue trading fees, so profit reads lower">
+- Wallet PnL now uses what you really paid on a buy and received on a sell, after the trading venue's fees. Before, pump.fun and PumpSwap fees were left out, so profit read too high and losses too small.
+- **Your PnL numbers for pump.fun and PumpSwap trades get lower**, including past trades. A small number of older positions could not be recalculated yet and still show profit before fees. Cost basis goes up, sell proceeds go down, and win rates and leaderboard ranks can change.
+- Made-up example. You buy tokens for 10 SOL and the fees are 0.125 SOL, so you paid 10.125 SOL. You sell them all for 12 SOL and the fees are 0.15 SOL, so you received 11.85 SOL. Profit was shown as 2 SOL (12 minus 10). It is now 1.725 SOL (11.85 minus 10.125).
+- Router and terminal fees, tips, the network fee and account rent are still not counted.
+- New field `fee_unknown_legs` on positions: the number of trades whose fee we do not fully know.
+- Prices, candles, volume and swap amounts are unchanged. Details: [Profit is after venue trading fees](/concepts/wallet-portfolio#profit-is-after-venue-trading-fees).
+</Update>
+
 <Update label="2026-12-17" description="Documented: `agent_trade` on REST swap rows">
 - Swap rows from the REST endpoints carry an integer `agent_trade`. It was already in the responses and is now in the OpenAPI schema.
 - `0` means undetermined. `1` means computed, and the trade is not an agent trade. `2` means a pump.fun trade whose immediate invoker is pump.fun's Mayhem program.
@@ -1629,9 +1638,24 @@ Closed days never go stale. The assembled series is kept for 5 minutes, so today
 
 **USD basis note.** `value_usd` in the series uses the **current** SOL/USD rate for all points, including historical ones. Dexploit does not keep a daily SOL/USD history. If you need historically accurate USD values, apply your own SOL/USD rate to `value_sol`, which is computed from actual historical prices.
 
+## Profit is after venue trading fees
+
+Wallet PnL uses the SOL you paid on a buy, including the trading venue's fees, and the SOL you received on a sell, after them. This applies to cost basis, realized and unrealized PnL, win rate, best and worst trades, bought and sold totals, and leaderboards.
+
+- **pump.fun and PumpSwap** charge their fees on top of the swap amount (including the creator fee and cashback). We add them to a buy and take them off a sell. Cashback you claim later is not added back.
+- **Raydium, Meteora, Orca and the other venues** already include the fee in the amounts, so nothing is added.
+
+A small number of older positions could not be recalculated yet and still show profit before fees.
+
+**Not counted:** router and trading terminal fees, tips, the Solana network fee, and token account rent. Your wallet's real result is lower than the PnL shown by these costs.
+
+**Unknown fees.** For a small number of pump.fun and PumpSwap trades we do not know the whole fee. Only the known part is counted, so profit can read slightly high. `fee_unknown_legs` on a position is the number of such trades behind it. An unknown fee is not a zero fee. In the same way, `fee_lamports: null` on a swap means the fee is not known for that row.
+
+**Amounts that stay before fees.** `sol_amount` on swaps and trade history, `total_volume_sol`, prices and candles are unchanged. On a few PumpSwap pools, bought and sold SOL totals can be off by about 0.3%.
+
 ## PnL basic — FIFO realized PnL
 
-`/wallets/{w}/pnl/basic` runs a FIFO lot-matching engine over the wallet's swap history: buy lots are pushed in time order; each sell matches against the earliest open lots and realizes `proceeds − cost_matched`. The result includes realized PnL, unrealized PnL on remaining lots, win rate, and volume.
+`/wallets/{w}/pnl/basic` runs a FIFO lot-matching engine over the wallet's swap history: buy lots are pushed in time order; each sell matches against the earliest open lots and realizes `proceeds − cost_matched`, both [after venue trading fees](#profit-is-after-venue-trading-fees). The result includes realized PnL, unrealized PnL on remaining lots, win rate, and volume.
 
 The response always includes a `warning` field stating that this is basic FIFO realized PnL.
 

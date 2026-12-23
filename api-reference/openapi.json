@@ -2683,7 +2683,7 @@
       },
       "Holding": {
         "type": "object",
-        "description": "One token position in a wallet holdings response. `cost_basis_sol`, `unrealized_pnl_sol`, and `current_value_usd` are `null` when not computable (see `no_cost_basis` and `price_stale`).",
+        "description": "One token position in a wallet holdings response. `cost_basis_sol`, `unrealized_pnl_sol`, and `current_value_usd` are `null` when not computable (see `no_cost_basis` and `price_stale`). Cost basis includes venue trading fees paid on buys.",
         "required": [
           "mint",
           "qty",
@@ -2782,7 +2782,7 @@
       },
       "HoldingsBasicResponse": {
         "type": "object",
-        "description": "Response from `/wallets/{w}/holdings/basic`. FIFO-derived holdings from Dexploit's own swap index — no external call, no USD values (SOL only). Fast (~30 ms). Only covers tokens traded through indexed DEXes. Unlike `/holdings`, entries omit `no_cost_basis` and any USD fields.",
+        "description": "Response from `/wallets/{w}/holdings/basic`. FIFO-derived holdings from Dexploit's own swap index — no external call, no USD values (SOL only). Fast (~30 ms). Only covers tokens traded through indexed DEXes. Unlike `/holdings`, entries omit `no_cost_basis` and any USD fields. Cost basis and unrealized PnL include venue trading fees paid on buys.",
         "required": [
           "wallet",
           "holdings"
@@ -2869,7 +2869,7 @@
           },
           "sol_amount": {
             "type": "number",
-            "description": "SOL value of the swap (already divided by 1e9 from lamports)."
+            "description": "SOL value of the swap (already divided by 1e9 from lamports). Before venue trading fees on pump.fun and PumpSwap."
           },
           "token_amount": {
             "type": "integer",
@@ -2884,7 +2884,7 @@
               "number",
               "null"
             ],
-            "description": "FIFO realized PnL in SOL on this sell (`proceeds − matched_cost`). Always `null` on buys."
+            "description": "FIFO realized PnL in SOL on this sell (`proceeds − matched_cost`). Always `null` on buys. After venue trading fees, so it does not equal a difference of `sol_amount` values."
           },
           "from_token": {
             "type": "string",
@@ -2997,7 +2997,7 @@
       },
       "PnlBasicResponse": {
         "type": "object",
-        "description": "FIFO realized + unrealized PnL for a wallet. Includes a `warning` field stating this is basic FIFO PnL; for position-level cost basis use `GET /v2/pnl/wallets/{wallet}`.",
+        "description": "FIFO realized + unrealized PnL for a wallet. Includes a `warning` field stating this is basic FIFO PnL; for position-level cost basis use `GET /v2/pnl/wallets/{wallet}`. PnL is after venue trading fees; `total_volume_sol` is the swap amount before fees.",
         "required": [
           "wallet",
           "window",
@@ -3166,7 +3166,7 @@
       },
       "WalletStatsResponse": {
         "type": "object",
-        "description": "Aggregate trading statistics for a wallet over a given window.",
+        "description": "Aggregate trading statistics for a wallet over a given window. Trade PnL and win rate are after venue trading fees; `total_volume_sol` is before fees.",
         "required": [
           "wallet",
           "window"
@@ -3289,7 +3289,7 @@
       },
       "PnlPosition": {
         "type": "object",
-        "description": "A single (wallet, mint) cost-basis position. All `*_sol` fields are already SOL (lamports/1e9). `avg_cost_per_token` and any spot price are lamports per **atomic** token unit. `first_trade_ts`/`last_trade_ts` are epoch **milliseconds**.",
+        "description": "A single (wallet, mint) cost-basis position. All `*_sol` fields are already SOL (lamports/1e9). `avg_cost_per_token` and any spot price are lamports per **atomic** token unit. `first_trade_ts`/`last_trade_ts` are epoch **milliseconds**. Cost, proceeds and PnL are after venue trading fees: `total_buys_sol`, `avg_cost_per_token` and `cost_basis_sol` include buy fees, `total_sells_sol` is net of sell fees. Router and terminal fees, tips, the network fee and account rent are not counted.",
         "properties": {
           "mint": {
             "type": "string",
@@ -3329,6 +3329,10 @@
           },
           "total_sells_sol": {
             "type": "number"
+          },
+          "fee_unknown_legs": {
+            "type": "integer",
+            "description": "Number of trades in this position whose venue fee is not fully known. Only the known part is counted, so PnL can read slightly high. An unknown fee is not a zero fee."
           },
           "total_buy_count": {
             "type": "integer"
@@ -3405,7 +3409,7 @@
       },
       "PnlPositionByWallet": {
         "type": "object",
-        "description": "Same shape as `PnlPosition` but keyed on `wallet` (the `mint` key is removed and `wallet` inserted). Returned by token-scoped endpoints.",
+        "description": "Same shape as `PnlPosition` but keyed on `wallet` (the `mint` key is removed and `wallet` inserted). Returned by token-scoped endpoints. Cost, proceeds and PnL are after venue trading fees, as on `PnlPosition`.",
         "properties": {
           "wallet": {
             "type": "string"
@@ -3439,6 +3443,10 @@
           },
           "total_sells_sol": {
             "type": "number"
+          },
+          "fee_unknown_legs": {
+            "type": "integer",
+            "description": "Number of trades in this position whose venue fee is not fully known. Only the known part is counted, so PnL can read slightly high. An unknown fee is not a zero fee."
           },
           "total_buy_count": {
             "type": "integer"
@@ -3506,7 +3514,7 @@
       },
       "PnlV2Summary": {
         "type": "object",
-        "description": "Cost-basis PnL summary for a wallet. All `*_sol` fields are SOL. `unrealized_sol` is read-time spot Σ(price−avg_cost)*balance; null-priced mints contribute 0. Wallets with no positions return zeros and an empty `positions` array.",
+        "description": "Cost-basis PnL summary for a wallet. All `*_sol` fields are SOL. `unrealized_sol` is read-time spot Σ(price−avg_cost)*balance; null-priced mints contribute 0. Wallets with no positions return zeros and an empty `positions` array. Cost basis and PnL are after venue trading fees (not router or terminal fees, tips, the network fee or account rent).",
         "properties": {
           "wallet": {
             "type": "string"
@@ -3666,7 +3674,7 @@
       },
       "LeaderboardRow": {
         "type": "object",
-        "description": "One ranked wallet on a realized-PnL leaderboard.",
+        "description": "One ranked wallet on a realized-PnL leaderboard. PnL is after venue trading fees.",
         "properties": {
           "rank": {
             "type": "integer",
@@ -3699,7 +3707,7 @@
       },
       "KolLeaderboardRow": {
         "type": "object",
-        "description": "One ranked KOL wallet (adds Twitter/display metadata).",
+        "description": "One ranked KOL wallet (adds Twitter/display metadata). PnL is after venue trading fees.",
         "properties": {
           "rank": {
             "type": "integer",
