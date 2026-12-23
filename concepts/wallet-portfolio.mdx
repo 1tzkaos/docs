@@ -41,9 +41,24 @@ Closed days never go stale. The assembled series is kept for 5 minutes, so today
 
 **USD basis note.** `value_usd` in the series uses the **current** SOL/USD rate for all points, including historical ones. Dexploit does not keep a daily SOL/USD history. If you need historically accurate USD values, apply your own SOL/USD rate to `value_sol`, which is computed from actual historical prices.
 
+## Profit is after venue trading fees
+
+Wallet PnL uses the SOL you paid on a buy, including the trading venue's fees, and the SOL you received on a sell, after them. This applies to cost basis, realized and unrealized PnL, win rate, best and worst trades, bought and sold totals, and leaderboards.
+
+- **pump.fun and PumpSwap** charge their fees on top of the swap amount (including the creator fee and cashback). We add them to a buy and take them off a sell. Cashback you claim later is not added back.
+- **Raydium, Meteora, Orca and the other venues** already include the fee in the amounts, so nothing is added.
+
+A small number of older positions could not be recalculated yet and still show profit before fees.
+
+**Not counted:** router and trading terminal fees, tips, the Solana network fee, and token account rent. Your wallet's real result is lower than the PnL shown by these costs.
+
+**Unknown fees.** For a small number of pump.fun and PumpSwap trades we do not know the whole fee. Only the known part is counted, so profit can read slightly high. `fee_unknown_legs` on a position is the number of such trades behind it. An unknown fee is not a zero fee. In the same way, `fee_lamports: null` on a swap means the fee is not known for that row.
+
+**Amounts that stay before fees.** `sol_amount` on swaps and trade history, `total_volume_sol`, prices and candles are unchanged. On a few PumpSwap pools, bought and sold SOL totals can be off by about 0.3%.
+
 ## PnL basic — FIFO realized PnL
 
-`/wallets/{w}/pnl/basic` runs a FIFO lot-matching engine over the wallet's swap history: buy lots are pushed in time order; each sell matches against the earliest open lots and realizes `proceeds − cost_matched`. The result includes realized PnL, unrealized PnL on remaining lots, win rate, and volume.
+`/wallets/{w}/pnl/basic` runs a FIFO lot-matching engine over the wallet's swap history: buy lots are pushed in time order; each sell matches against the earliest open lots and realizes `proceeds − cost_matched`, both [after venue trading fees](#profit-is-after-venue-trading-fees). The result includes realized PnL, unrealized PnL on remaining lots, win rate, and volume.
 
 The response always includes a `warning` field stating that this is basic FIFO realized PnL.
 

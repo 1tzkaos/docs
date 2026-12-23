@@ -3,6 +3,15 @@ title: "Changelog"
 description: "Changes to the Dexploit API that affect your client, newest first."
 ---
 
+<Update label="Release date to be set" description="Changed: wallet PnL now counts venue trading fees, so profit reads lower">
+- Wallet PnL now uses what you really paid on a buy and received on a sell, after the trading venue's fees. Before, pump.fun and PumpSwap fees were left out, so profit read too high and losses too small.
+- **Your PnL numbers for pump.fun and PumpSwap trades get lower**, including past trades. A small number of older positions could not be recalculated yet and still show profit before fees. Cost basis goes up, sell proceeds go down, and win rates and leaderboard ranks can change.
+- Made-up example. You buy tokens for 10 SOL and the fees are 0.125 SOL, so you paid 10.125 SOL. You sell them all for 12 SOL and the fees are 0.15 SOL, so you received 11.85 SOL. Profit was shown as 2 SOL (12 minus 10). It is now 1.725 SOL (11.85 minus 10.125).
+- Router and terminal fees, tips, the network fee and account rent are still not counted.
+- New field `fee_unknown_legs` on positions: the number of trades whose fee we do not fully know.
+- Prices, candles, volume and swap amounts are unchanged. Details: [Profit is after venue trading fees](/concepts/wallet-portfolio#profit-is-after-venue-trading-fees).
+</Update>
+
 <Update label="2026-12-17" description="Documented: `agent_trade` on REST swap rows">
 - Swap rows from the REST endpoints carry an integer `agent_trade`. It was already in the responses and is now in the OpenAPI schema.
 - `0` means undetermined. `1` means computed, and the trade is not an agent trade. `2` means a pump.fun trade whose immediate invoker is pump.fun's Mayhem program.
