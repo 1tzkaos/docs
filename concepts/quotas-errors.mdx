@@ -53,6 +53,8 @@ Endpoints live under different base paths, and one is served by a separate servi
 
 All paths share the same host, `https://api.dexploit.dev`, and the same `Authorization` / API-key auth.
 
+REST and GraphQL responses for swaps, candles and token data send `X-Dexploit-Schema-Version`, the date of the last breaking change. See the [changelog](/changelog).
+
 ## Rate limits
 
 Paid tiers are **capped requests-per-second with unlimited monthly usage.** The **Free** tier is capped at 10 requests per second, **10,000 requests per calendar month**, and **14 days of history**. Pick a tier that matches your sustained throughput.
