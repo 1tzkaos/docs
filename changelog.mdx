@@ -3,6 +3,13 @@ title: "Changelog"
 description: "Changes to the Dexploit API that affect your client, newest first."
 ---
 
+<Update label="RELEASE DATE" description="Added: round-trip volume on /trending and /screener">
+- Rows from `GET /trending` (`1h`, `4h` and `24h`) and `POST /screener` (`1h` and `24h`) carry two new fields. `round_trip_volume_sol` is the SOL volume bought and sold back in the same pool within one transaction. `volume_ex_round_trips_sol` is `volume_sol` without it.
+- `/screener` accepts `volume_ex_round_trips_sol` as a filter (`min`, `max`) and as a sort key.
+- Both fields are `null` on other windows and when the value is not known. `null` does not mean zero.
+- `volume_sol`, the scores and the default order have not changed. See [Round-trip volume](/concepts/swap-event-ohlcv#round-trip-volume).
+</Update>
+
 <Update label="2026-12-17" description="Documented: `agent_trade` on REST swap rows">
 - Swap rows from the REST endpoints carry an integer `agent_trade`. It was already in the responses and is now in the OpenAPI schema.
 - `0` means undetermined. `1` means computed, and the trade is not an agent trade. `2` means a pump.fun trade whose immediate invoker is pump.fun's Mayhem program.

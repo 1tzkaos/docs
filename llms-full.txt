@@ -238,6 +238,13 @@ Full error catalog: see [Quotas & errors](/concepts/quotas-errors#error-codes).
 # changelog
 
 
+<Update label="RELEASE DATE" description="Added: round-trip volume on /trending and /screener">
+- Rows from `GET /trending` (`1h`, `4h` and `24h`) and `POST /screener` (`1h` and `24h`) carry two new fields. `round_trip_volume_sol` is the SOL volume bought and sold back in the same pool within one transaction. `volume_ex_round_trips_sol` is `volume_sol` without it.
+- `/screener` accepts `volume_ex_round_trips_sol` as a filter (`min`, `max`) and as a sort key.
+- Both fields are `null` on other windows and when the value is not known. `null` does not mean zero.
+- `volume_sol`, the scores and the default order have not changed. See [Round-trip volume](/concepts/swap-event-ohlcv#round-trip-volume).
+</Update>
+
 <Update label="2026-12-17" description="Documented: `agent_trade` on REST swap rows">
 - Swap rows from the REST endpoints carry an integer `agent_trade`. It was already in the responses and is now in the OpenAPI schema.
 - `0` means undetermined. `1` means computed, and the trade is not an agent trade. `2` means a pump.fun trade whose immediate invoker is pump.fun's Mayhem program.
@@ -768,6 +775,28 @@ An interval in which the pool had no swaps has no candle, so the newest candle's
 - `stale`: `true` when `priced_at` is more than **600 seconds** ago, or `null`. A stale answer still carries the last price. It is not a current one.
 
 The same rule applies to every token and pool, including a SOL pair that has simply stopped trading. `stale` describes the price of the token or pool, not each candle. In GraphQL, `stale` and `pricedAt` are `null` when you pass `end`: a window in the past says nothing about now. Screeners and lists may hide or grey stale prices.
+
+## Round-trip volume
+
+Some transactions buy a token and sell it back in the same pool. Both swaps are real and both count in `volume_sol`. `GET /trending` and `POST /screener` also tell you how much of a token's volume this is:
+
+- `round_trip_volume_sol`: for each transaction and pool, twice the smaller of the SOL bought and the SOL sold, added up over the window. The wallets involved do not matter.
+- `volume_ex_round_trips_sol`: `volume_sol` minus `round_trip_volume_sol`.
+
+For example, one transaction that buys for 10 SOL and sells for 9 SOL in one pool adds 19 SOL to `volume_sol`, 18 SOL to `round_trip_volume_sol` and 1 SOL to `volume_ex_round_trips_sol`.
+
+A buy in one pool and a sell in another is not a round trip here, and neither is a buy and a sell in two separate transactions.
+
+Over 2026-12-16 to 2026-12-22, round trips were 57.3% of the volume of SOL-quoted swaps in our index (116.9M of 203.9M SOL). The share differs a lot from token to token and from venue to venue.
+
+| Endpoint | Windows with a value |
+|---|---|
+| `GET /trending` | `1h`, `4h`, `24h` |
+| `POST /screener` | `1h`, `24h` |
+
+The fields are `null` on every other window, and whenever we cannot work out the value. `null` never means zero. Round trips are counted per whole minute and arrive one to two minutes after the swaps, so the split is approximate at the edges of the window. This matters more on `1h` than on `24h`.
+
+`volume_sol` and the default ranking are the same as before. To use the new value on `/screener`, filter or sort by `volume_ex_round_trips_sol`.
 
 ## Comparison with the account-update model
 
