@@ -238,6 +238,10 @@ Full error catalog: see [Quotas & errors](/concepts/quotas-errors#error-codes).
 # changelog
 
 
+<Update label="2026-12-23" description="Added: a schema version marker">
+**Schema version marker.** GraphQL and the REST routes marked in the API reference now send `X-Dexploit-Schema-Version: 2026-12-09`, the date of the last breaking change. `/ws/ohlcv` and `/ws/sol-usd` hellos add `schema_version`. It changes only on a breaking change, listed here.
+</Update>
+
 <Update label="2026-12-17" description="Documented: `agent_trade` on REST swap rows">
 - Swap rows from the REST endpoints carry an integer `agent_trade`. It was already in the responses and is now in the OpenAPI schema.
 - `0` means undetermined. `1` means computed, and the trade is not an agent trade. `2` means a pump.fun trade whose immediate invoker is pump.fun's Mayhem program.
@@ -892,6 +896,8 @@ Endpoints live under different base paths, and one is served by a separate servi
 | `tokens/{mint}/audit` | `/` (root) | **Separate backend** — same host (`api.dexploit.dev`). Returns a `200` `indexed: false` sentinel for valid-but-unindexed mints and `400` for malformed mints. |
 
 All paths share the same host, `https://api.dexploit.dev`, and the same `Authorization` / API-key auth.
+
+GraphQL and the REST routes marked in the API reference send `X-Dexploit-Schema-Version`, the date of the last breaking change. See the [changelog](/changelog).
 
 ## Rate limits
 

@@ -23,6 +23,15 @@
     }
   ],
   "components": {
+    "headers": {
+      "SchemaVersion": {
+        "description": "Date of the last breaking API change; see the changelog.",
+        "schema": {
+          "type": "string",
+          "format": "date"
+        }
+      }
+    },
     "securitySchemes": {
       "ApiKeyHeader": {
         "type": "apiKey",
@@ -4606,6 +4615,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "List of pools. Shape depends on whether `token_address`/`token_addresses` was supplied (see endpoint description).",
             "content": {
               "application/json": {
@@ -4744,6 +4756,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "Array of candles",
             "content": {
               "application/json": {
@@ -4866,6 +4881,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "Latest candles",
             "content": {
               "application/json": {
@@ -5069,6 +5087,7 @@
               }
             },
             "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" },
               "X-Swaps-Window-Secs": {
                 "description": "Present when the page was read from a window shorter than the full history: the length of that window in seconds. The same window starts at `since_ms` in the body.",
                 "schema": {
@@ -5227,6 +5246,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "Page of swaps",
             "content": {
               "application/json": {
@@ -5310,6 +5332,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "Page of swaps",
             "content": {
               "application/json": {
@@ -5342,6 +5367,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "Every swap of the transaction",
             "content": {
               "application/json": {
@@ -5469,6 +5497,7 @@
               }
             },
             "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" },
               "X-Cache": {
                 "description": "Present, with the value `stale`, only when the body was served past its refresh age while a refresh runs: it may predate the wallet's latest trade. Absent on a fresh body. See [Stale responses](/concepts/quotas-errors#stale-responses).",
                 "schema": {
@@ -5567,6 +5596,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "Token swaps + stats",
             "content": {
               "application/json": {
@@ -5621,6 +5653,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "Global stats",
             "content": {
               "application/json": {
@@ -5662,6 +5697,7 @@
               }
             },
             "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" },
               "X-Cache": {
                 "description": "Present, with the value `stale`, only when the body was served past its refresh age while a refresh runs: it may predate the wallet's latest trade. Absent on a fresh body. See [Stale responses](/concepts/quotas-errors#stale-responses).",
                 "schema": {
@@ -5715,6 +5751,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "Token stats",
             "content": {
               "application/json": {
@@ -5811,6 +5850,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "Trending list",
             "content": {
               "application/json": {
@@ -5932,6 +5974,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "Top movers (gainers and losers)",
             "content": {
               "application/json": {
@@ -6012,6 +6057,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "Supported protocols",
             "content": {
               "application/json": {
@@ -6060,6 +6108,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "Aggregate stats",
             "content": {
               "application/json": {
@@ -6168,6 +6219,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "Map of mint → TokenStats",
             "content": {
               "application/json": {
@@ -6240,6 +6294,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "Pool events",
             "content": {
               "application/json": {
@@ -6345,6 +6402,7 @@
           "200": {
             "description": "Filtered results. Full rows unless `compact=true`.",
             "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" },
               "x-cache": {
                 "schema": {
                   "type": "string",
@@ -6486,6 +6544,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "Token",
             "content": {
               "application/json": {
@@ -6614,6 +6675,7 @@
               }
             },
             "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" },
               "Cache-Control": {
                 "description": "`public, max-age=30` when every read succeeded; `no-store` when anything is in `unavailable` or `risk.unavailable_signals`.",
                 "schema": {
@@ -6704,6 +6766,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "Page of holders",
             "content": {
               "application/json": {
@@ -6755,6 +6820,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "Top 20 holders",
             "content": {
               "application/json": {
@@ -6825,6 +6893,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "Snipers",
             "content": {
               "application/json": {
@@ -6895,6 +6966,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "Insiders",
             "content": {
               "application/json": {
@@ -6965,6 +7039,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "Smart-money holders",
             "content": {
               "application/json": {
@@ -7038,6 +7115,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "Whale holders",
             "content": {
               "application/json": {
@@ -7092,6 +7172,7 @@
               }
             },
             "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" },
               "Cache-Control": {
                 "description": "`no-store` when `unavailable_signals` is non-empty.",
                 "schema": {
@@ -7163,6 +7244,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "ATH",
             "content": {
               "application/json": {
@@ -7237,6 +7321,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "Bundler wallets for the mint",
             "content": {
               "application/json": {
@@ -7279,6 +7366,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "Concentration",
             "content": {
               "application/json": {
@@ -7395,6 +7485,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "Newest tokens",
             "content": {
               "application/json": {
@@ -7429,6 +7522,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "Newest tokens",
             "content": {
               "application/json": {
@@ -7478,6 +7574,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "Graduating tokens",
             "content": {
               "application/json": {
@@ -7537,6 +7636,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "Graduated tokens",
             "content": {
               "application/json": {
@@ -7591,6 +7693,9 @@
         },
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "Batched lookup",
             "content": {
               "application/json": {
@@ -7628,6 +7733,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "Per-mint prices",
             "content": {
               "application/json": {
@@ -7690,6 +7798,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "Candle series for the token's top pair",
             "content": {
               "application/json": {
@@ -7773,6 +7884,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "Single candle at-or-before timestamp",
             "content": {
               "application/json": {
@@ -7881,6 +7995,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "Aggregated OHLCV across the range",
             "content": {
               "application/json": {
@@ -8000,6 +8117,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "Chart series",
             "content": {
               "application/json": {
@@ -8108,6 +8228,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "Holder-count series",
             "content": {
               "application/json": {
@@ -8206,6 +8329,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "Sniper-count series",
             "content": {
               "application/json": {
@@ -8304,6 +8430,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "Insider-count series",
             "content": {
               "application/json": {
@@ -8402,6 +8531,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "Bundler-count series",
             "content": {
               "application/json": {
@@ -8510,6 +8642,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "Combined actor series — wide rows",
             "content": {
               "application/json": {
@@ -8691,6 +8826,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "Tokens deployed by the wallet",
             "content": {
               "application/json": {
@@ -13068,6 +13206,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "Screener results",
             "content": {
               "application/json": {
@@ -13180,6 +13321,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "CEX wallet list",
             "content": {
               "application/json": {
@@ -13269,6 +13413,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "Bot wallet list",
             "content": {
               "application/json": {
@@ -13377,6 +13524,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "Recent rug list",
             "content": {
               "application/json": {
@@ -13507,6 +13657,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "Rug history for the mint",
             "content": {
               "application/json": {
@@ -13655,6 +13808,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "Trending tokens (SOL-denominated).",
             "content": {
               "application/json": {
