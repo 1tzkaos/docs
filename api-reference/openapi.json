@@ -4881,6 +4881,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "Latest candles",
             "content": {
               "application/json": {
@@ -6541,6 +6544,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "Token",
             "content": {
               "application/json": {
@@ -6669,6 +6675,7 @@
               }
             },
             "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" },
               "Cache-Control": {
                 "description": "`public, max-age=30` when every read succeeded; `no-store` when anything is in `unavailable` or `risk.unavailable_signals`.",
                 "schema": {
@@ -7359,6 +7366,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "Concentration",
             "content": {
               "application/json": {

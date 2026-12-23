@@ -4,7 +4,7 @@ description: "Changes to the Dexploit API that affect your client, newest first.
 ---
 
 <Update label="2026-12-23" description="Added: a schema version marker">
-**Schema version marker.** GraphQL and the REST routes marked in the API reference now send `X-Dexploit-Schema-Version: 2026-12-09`, the date of the last breaking change. `/api/v1/candles/latest`, `/tokens/{mint}`, `/tokens/{mint}/intel` and `/tokens/{mint}/concentration` do not send it yet. `/ws/ohlcv` and `/ws/sol-usd` hellos add `schema_version`. It changes only on a breaking change, listed here.
+**Schema version marker.** GraphQL and the REST routes marked in the API reference now send `X-Dexploit-Schema-Version: 2026-12-09`, the date of the last breaking change. `/ws/ohlcv` and `/ws/sol-usd` hellos add `schema_version`. It changes only on a breaking change, listed here.
 </Update>
 
 <Update label="2026-12-17" description="Documented: `agent_trade` on REST swap rows">
