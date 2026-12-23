@@ -1,0 +1,115 @@
+---
+title: "Historical datasets"
+description: "Swap history as Parquet files: what is in them, who can download them, and how."
+---
+
+The swaps dataset is our swap history as [Apache Parquet](https://parquet.apache.org/) files,
+for when you want many days at once instead of paging through `/swaps/range`.
+
+- One file per DEX per UTC day.
+- The first day is **2026-10-01**.
+- A day is made three days after it ends.
+- Parquet only. To get CSV, convert the file yourself (see below).
+- No candle files.
+
+Every column is described in the [data dictionary](/datasets/data-dictionary).
+
+## Who can download what
+
+| Plan | Days |
+| --- | --- |
+| Pro | The most recent 30 published days |
+| Enterprise | Every published day |
+| Developer and Starter | One sample day |
+
+You can also buy files without a subscription. See [pricing](https://www.dexploit.dev/pricing).
+Downloaded files are Data under the [Terms of Service](https://www.dexploit.dev/terms): use them in your
+own work and products as Section 7B allows. Reselling or redistributing the raw files is not allowed.
+
+## List what is published
+
+This needs no API key. It returns each published day, its files and its known gaps.
+
+```bash
+curl https://api.dexploit.dev/datasets
+```
+
+```json
+{
+  "schema_version": 1,
+  "updated_at": "2026-10-04T02:00:00Z",
+  "datasets": [
+    {
+      "name": "swaps",
+      "format": "parquet",
+      "days": [
+        {
+          "day": "2026-10-01",
+          "files": [
+            {
+              "dex": "orca",
+              "revision": 1,
+              "rows": 800000,
+              "bytes": 100000000,
+              "sha256": "<64 hex characters>",
+              "first_slot": 300000000,
+              "last_slot": 300216000,
+              "created_at": "2026-10-04T02:00:00Z"
+            }
+          ],
+          "known_gaps": []
+        }
+      ]
+    }
+  ]
+}
+```
+
+The values above are illustrative.
+
+## Download a file
+
+Ask for one DEX and one day with your API key. The answer holds a `url` that works for 15 minutes.
+
+```bash
+curl -H "X-API-Key: $DEXPLOIT_API_KEY" \
+  "https://api.dexploit.dev/datasets/swaps/2026-10-01?dex=orca"
+```
+
+```bash
+# Fetch the link and save the file (needs jq)
+url=$(curl -sf -H "X-API-Key: $DEXPLOIT_API_KEY" \
+  "https://api.dexploit.dev/datasets/swaps/2026-10-01?dex=orca" | jq -r .url)
+curl -f -o swaps-orca-2026-10-01.parquet "$url"
+```
+
+A day your plan does not cover answers `403`. A day or DEX that is not published answers `404`.
+Check the file against the `sha256` in the listing.
+
+## Read a file
+
+With [DuckDB](https://duckdb.org/):
+
+```sql
+SELECT dex,
+       count(*)                                  AS swaps,
+       sum(sol_amount) / 1e9                     AS sol_volume,
+       count(*) FILTER (WHERE fee IS NULL)       AS fee_unknown,
+       count(*) FILTER (WHERE sol_amount IS NULL) AS no_sol_value
+FROM read_parquet('swaps-orca-2026-10-01.parquet')
+GROUP BY dex;
+```
+
+One-line conversion to CSV:
+
+```sql
+COPY (SELECT * FROM read_parquet('swaps-orca-2026-10-01.parquet')) TO 'swaps-orca-2026-10-01.csv' (HEADER);
+```
+
+## Gaps and corrections
+
+- Each day lists its known gaps under `known_gaps`: the DEX, the time range and a note. Some missing
+  trades cannot be recovered.
+- We recount published days. When trades are added later, the day gets a new `revision` with a new
+  file and checksum. New revisions are free to buyers of that day.
+- A file can still miss trades that we have not found.

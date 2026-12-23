@@ -18,6 +18,10 @@
 - [Actor charts](https://docs.dexploit.dev/concepts/actor-charts): time-series of holder count, snipers, insiders, and dev holdings
 - [Wallet portfolio](https://docs.dexploit.dev/concepts/wallet-portfolio): holdings sources (on-chain vs basic), daily portfolio chart, FIFO PnL, reserved trade-history parameters
 
+## Datasets
+- [Historical datasets](https://docs.dexploit.dev/datasets): swaps from 2026-10-01 as Parquet files, one per DEX per UTC day; listing and download
+- [Dataset data dictionary](https://docs.dexploit.dev/datasets/data-dictionary): every column, its unit, and when a value is empty
+
 ## REST endpoints
 
 ### OHLCV

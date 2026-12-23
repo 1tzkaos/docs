@@ -1,0 +1,110 @@
+---
+title: "Dataset data dictionary"
+description: "Every column of the swaps Parquet files, its unit, and when it is empty."
+---
+
+This describes schema version 1 of the [swaps dataset](/datasets). One row is one swap. Within a file,
+rows are ordered by `timestamp`, `slot`, `block_tx_index`, `ix_index`.
+
+**Amounts are integers in base units, unlike the REST API.** SOL amounts are in lamports
+(1 SOL = 1,000,000,000 lamports). Token amounts are in the token's atomic units.
+
+**An empty (null) value means unknown, not zero.**
+
+## Columns
+
+### The trade
+
+| Column | Type | Meaning |
+| --- | --- | --- |
+| `timestamp` | timestamp (ms, UTC) | When the swap happened. See `time_source`. |
+| `slot` | uint64 | Solana slot. |
+| `block_tx_index` | uint64 | Position of the transaction within its block. |
+| `ix_index` | uint32 | Index of the swap within its transaction, per decoder. Two swaps of one transaction on different DEXs can share a value. |
+| `signature` | string | Transaction signature. |
+| `dex` | string | DEX name, the same in every row of a file. |
+| `mint` | string | The token traded. |
+| `bonding_curve` | string | The pool or bonding-curve account (`pair_address` in the REST API). |
+| `user` | string | Trader wallet. |
+| `is_buy` | bool | `true` when the trader bought the token. |
+| `sol_amount` | uint64, nullable | SOL side of the swap, lamports. |
+| `token_amount` | uint64 | Token side of the swap, atomic units. |
+| `base_decimals` | uint8 | Decimals of the SOL side (9). |
+| `quote_decimals` | uint8 | Decimals of **the traded token**, despite the name. `0` can mean unknown. |
+
+### Price and pool
+
+| Column | Type | Meaning |
+| --- | --- | --- |
+| `price_per_token` | float64, nullable | `sol_amount / token_amount`: lamports per atomic unit. SOL per whole token is `price_per_token * 10^(quote_decimals - 9)`. |
+| `pool_price` | float64, nullable | The pool's price in SOL per whole token. What it measures differs by DEX, see [coverage](/concepts/coverage). Use `price_per_token` for a price you can compare across DEXs. |
+| `virtual_sol_reserves` | uint64 | Virtual SOL reserves, lamports, where the DEX reports them. |
+| `virtual_token_reserves` | uint64 | Virtual token reserves, atomic units. |
+| `real_sol_reserves` | uint64 | Pool SOL reserves as reported, lamports. Whole-pool totals on concentrated-liquidity DEXs; `0` on `meteora_pools`. |
+| `real_token_reserves` | uint64 | Pool token reserves as reported, atomic units. |
+
+In the reserve columns, `0` also means the DEX reported none.
+
+### Fees
+
+| Column | Type | Meaning |
+| --- | --- | --- |
+| `fee` | uint64, nullable | Fee, lamports. |
+| `creator_fee` | uint64, nullable | Token creator's fee, lamports. |
+| `cashback` | uint64, nullable | Cashback to the trader, lamports. |
+| `fee_bps` | uint16, nullable | Fee rate, basis points. |
+| `creator_fee_bps` | uint16, nullable | Creator fee rate, basis points. |
+| `cashback_bps` | uint16 | Cashback rate, basis points. |
+| `transfer_fee_in` | uint64 | Token-2022 transfer fee on the input side, base units. |
+| `transfer_fee_out` | uint64 | Token-2022 transfer fee on the output side, base units. |
+
+### Pools quoted in a token other than SOL
+
+| Column | Type | Meaning |
+| --- | --- | --- |
+| `quote_mint` | string | Mint the pool is quoted in. Empty for a SOL pool. |
+| `quote_mint_decimals` | uint8 | Decimals of that mint. |
+| `quote_amount` | uint64 | Amount on the quote side, atomic units of `quote_mint`. |
+| `quote_fee` | uint64, nullable | Fee in the quote token. |
+| `quote_creator_fee` | uint64, nullable | Creator fee in the quote token. |
+| `quote_cashback` | uint64, nullable | Cashback in the quote token. |
+| `converted` | uint8 | `1` when the lamport columns of a non-SOL swap hold a SOL-equivalent estimate. |
+
+For a non-SOL swap with `converted = 0`, `sol_amount`, `price_per_token` and `pool_price` are empty.
+
+### Other
+
+| Column | Type | Meaning |
+| --- | --- | --- |
+| `time_source` | uint8 | `1` chain block time, `2` our receive time, `0` not recorded. |
+| `agent_trade` | uint8 | On `pumpfun`: `2` a trade by Pump.fun's Mayhem program, `1` not one, `0` not determined. |
+
+## Read this before you use the numbers
+
+### `sol_amount` does not include fees
+
+On Pump.fun and on most PumpSwap pools, `sol_amount` is the amount before fees. It is not what left
+or entered the trader's wallet.
+
+### Fees that are unknown are empty
+
+- **PumpSwap** `fee` and `creator_fee` are empty before **2026-10-06 09:16 UTC**: we do not have correct figures for that period.
+- **PumpSwap pools not quoted in SOL:** many rows from **2026-11-11 to 2026-12-23** have no fee recorded. They are empty.
+- **Raydium CLMM:** we do not have a fee for these swaps. Treat `fee` as unknown.
+- Other DEXs can have empty fees where we could not determine them.
+
+Do not add up a fee column and call it the total when some rows are empty.
+
+### Pools not quoted in SOL start later
+
+Files for October and early November 2026 hold SOL-quoted swaps only. Other quote
+tokens were added from November 2026, DEX by DEX.
+
+### Gaps
+
+Known gaps are listed per day in [`GET /datasets`](/datasets#list-what-is-published). One known at
+the start: `meteora_pools` has no trades for 19 hours from 2026-10-12.
+
+### Candles
+
+The dataset has no candle files.

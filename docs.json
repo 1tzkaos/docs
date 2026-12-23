@@ -55,6 +55,13 @@
             ]
           },
           {
+            "group": "Datasets",
+            "pages": [
+              "datasets",
+              "datasets/data-dictionary"
+            ]
+          },
+          {
             "group": "Streaming",
             "pages": [
               "streaming/websocket",
