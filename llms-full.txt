@@ -238,8 +238,8 @@ Full error catalog: see [Quotas & errors](/concepts/quotas-errors#error-codes).
 # changelog
 
 
-<Update label="2026-12-22" description="Added: a schema version marker">
-**Schema version marker.** REST and GraphQL responses for swaps, candles and token data now send `X-Dexploit-Schema-Version: 2026-12-09`, the date of the last breaking change. `/ws/ohlcv` and `/ws/sol-usd` hellos add `schema_version`. It changes only on a breaking change, listed here.
+<Update label="2026-12-23" description="Added: a schema version marker">
+**Schema version marker.** GraphQL and the REST routes marked in the API reference now send `X-Dexploit-Schema-Version: 2026-12-09`, the date of the last breaking change. `/api/v1/candles/latest`, `/tokens/{mint}`, `/tokens/{mint}/intel` and `/tokens/{mint}/concentration` do not send it yet. `/ws/ohlcv` and `/ws/sol-usd` hellos add `schema_version`. It changes only on a breaking change, listed here.
 </Update>
 
 <Update label="2026-12-17" description="Documented: `agent_trade` on REST swap rows">
@@ -897,7 +897,7 @@ Endpoints live under different base paths, and one is served by a separate servi
 
 All paths share the same host, `https://api.dexploit.dev`, and the same `Authorization` / API-key auth.
 
-REST and GraphQL responses for swaps, candles and token data send `X-Dexploit-Schema-Version`, the date of the last breaking change. See the [changelog](/changelog).
+GraphQL and the REST routes marked in the API reference send `X-Dexploit-Schema-Version`, the date of the last breaking change. See the [changelog](/changelog).
 
 ## Rate limits
 
