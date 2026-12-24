@@ -3,7 +3,7 @@ title: "Authentication"
 description: "API keys, request headers, and per-tier limits. Free: 10 requests/s, 10,000 requests/month, 14 days of history."
 ---
 
-Every request needs an API key. Generate one from your [dashboard](https://www.dexploit.dev/dashboard).
+Every request needs an API key. [Create an account](https://dexploit.dev/register) to get one.
 
 ## Sending the key
 
@@ -13,6 +13,17 @@ Pass your key in the `X-API-Key` header on every request:
 ```bash curl
 curl -H 'X-API-Key: ohlcv_live_sk_<your_key>' \
   https://api.dexploit.dev/api/v1/pairs?token_address=...
+```
+
+```python Python
+import requests
+
+res = requests.get(
+    "https://api.dexploit.dev/api/v1/pairs",
+    params={"token_address": "..."},
+    headers={"X-API-Key": "ohlcv_live_sk_<your_key>"},
+    timeout=30,
+)
 ```
 
 ```typescript TypeScript

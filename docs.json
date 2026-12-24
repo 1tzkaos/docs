@@ -38,6 +38,7 @@
               "index",
               "quickstart",
               "authentication",
+              "mcp-server",
               "changelog"
             ]
           },
@@ -319,7 +320,7 @@
     "primary": {
       "type": "button",
       "label": "Get API Key",
-      "href": "https://www.dexploit.dev/dashboard"
+      "href": "https://dexploit.dev/register"
     }
   },
   "contextual": {

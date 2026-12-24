@@ -41,14 +41,18 @@ Orca and the three Meteora venues — DBC, DLMM, and Pools — were added on
 Meteora DBC are bonding curves, so they have no add/remove-liquidity events (the
 curve *is* the liquidity).
 
-### SOL-quoted swaps only
+### SOL-quoted and other pools
 
-Every venue except Pump.fun indexes only swaps where one side is **wrapped SOL**
-(`So111…1112`). Pools quoted in USDC, USDT, or another token are not indexed, and
-neither are the non-SOL legs of a multi-hop route. This matters most on the
-concentrated-liquidity venues — Raydium CLMM, Orca, and Meteora DLMM — which list
-many USDC-quoted pools, so a meaningful share of their on-chain activity falls
-outside the index. Pump.fun is SOL-native, so all of its trades are captured.
+Most swaps we index are in pools quoted in **wrapped SOL** (`So111…1112`). At first only
+SOL-quoted swaps were indexed.
+
+Since November 2026 we also index swaps in pools quoted in another token, such as USDC. Support was
+added venue by venue, so history for these pools is much shorter than for SOL pools, and earlier swaps
+in them are not there. Do not assume every pool or venue is covered. Such a swap has `quote_mint` set.
+Where we could not value it in SOL, its SOL fields are `null`; see the
+[changelog](/changelog) and [Pairs vs tokens](/concepts/pairs-vs-tokens).
+
+Legs of a multi-hop route that trade on a venue outside this list are not indexed.
 
 ### Price &amp; liquidity quality
 

@@ -8,6 +8,7 @@
 - [Quickstart](https://docs.dexploit.dev/quickstart): get an API key, first request
 - [Authentication](https://docs.dexploit.dev/authentication): pass `?api_key=` or `Authorization: Bearer`
 - [Quotas & errors](https://docs.dexploit.dev/concepts/quotas-errors): per-tier RPS; Free is 10 requests/s, 10,000 requests/month, 14 days of history
+- [MCP server](https://docs.dexploit.dev/mcp-server): 60 read-only tools for AI agents, npm package @dexploit/mcp
 
 ## Concepts
 - [Pairs vs tokens](https://docs.dexploit.dev/concepts/pairs-vs-tokens)
@@ -21,104 +22,104 @@
 ## REST endpoints
 
 ### OHLCV
-- [GET /api/v1/candles](https://docs.dexploit.dev/api-reference/openapi/get/api/v1/candles): historical candles
-- [GET /api/v1/candles/latest](https://docs.dexploit.dev/api-reference/openapi/get/api/v1/candles/latest): newest per timeframe
-- [GET /api/v1/pairs](https://docs.dexploit.dev/api-reference/openapi/get/api/v1/pairs): liquidity pools (Pair.recent_volume_sol is decimal SOL, already /1e9; candle volume_sol is whole SOL too, with volume_lamports beside it)
-- [GET /api/v1/protocols](https://docs.dexploit.dev/api-reference/openapi/get/api/v1/protocols): supported DEXes (PUBLIC — no API key)
-- [GET /api/v1/stats](https://docs.dexploit.dev/api-reference/openapi/get/api/v1/stats): aggregate platform stats (PUBLIC — no API key)
-- [GET /api/v1/top-movers](https://docs.dexploit.dev/api-reference/openapi/get/api/v1/top-movers): top gainers/losers per timeframe
+- [GET /api/v1/candles](https://docs.dexploit.dev/api-reference/candles-ohlcv/historical-candles-for-a-pool): historical candles
+- [GET /api/v1/candles/latest](https://docs.dexploit.dev/api-reference/candles-ohlcv/most-recent-candles-for-a-pool): newest per timeframe
+- [GET /api/v1/pairs](https://docs.dexploit.dev/api-reference/pairs/list-pools-pairs): liquidity pools (Pair.recent_volume_sol is decimal SOL, already /1e9; candle volume_sol is whole SOL too, with volume_lamports beside it)
+- [GET /api/v1/protocols](https://docs.dexploit.dev/api-reference/stats-&-trends/list-supported-dex-protocols): supported DEXes (PUBLIC — no API key)
+- [GET /api/v1/stats](https://docs.dexploit.dev/api-reference/stats-&-trends/aggregate-platform-stats): aggregate platform stats (PUBLIC — no API key)
+- [GET /api/v1/top-movers](https://docs.dexploit.dev/api-reference/stats-&-trends/top-price-movers): top gainers/losers per timeframe
 
 ### Tokens
-- [GET /tokens](https://docs.dexploit.dev/api-reference/openapi/get/tokens): paginated token directory
-- [GET /tokens/{mint}](https://docs.dexploit.dev/api-reference/openapi/get/tokens/{mint}): token metadata + audit
-- [GET /tokens/{mint}/audit](https://docs.dexploit.dev/api-reference/openapi/get/tokens/{mint}/audit): rug-check audit only (PUBLIC — no API key)
-- [GET /tokens/{mint}/intel](https://docs.dexploit.dev/api-reference/openapi/get/tokens/{mint}/intel): dashboard summary (actors + top10 + risk)
-- [GET /tokens/{mint}/risk](https://docs.dexploit.dev/api-reference/openapi/get/tokens/{mint}/risk): glass-box 0-10 risk score
-- [GET /tokens/{mint}/holders](https://docs.dexploit.dev/api-reference/openapi/get/tokens/{mint}/holders): paginated holders
-- [GET /tokens/{mint}/holders/top](https://docs.dexploit.dev/api-reference/openapi/get/tokens/{mint}/holders/top): top 20 holders
-- [GET /tokens/{mint}/snipers](https://docs.dexploit.dev/api-reference/openapi/get/tokens/{mint}/snipers): per-mint snipers
-- [GET /tokens/{mint}/insiders](https://docs.dexploit.dev/api-reference/openapi/get/tokens/{mint}/insiders): per-mint insiders
-- [GET /tokens/{mint}/smart-money](https://docs.dexploit.dev/api-reference/openapi/get/tokens/{mint}/smart-money): smart-money wallets holding (paid)
-- [GET /tokens/{mint}/whales](https://docs.dexploit.dev/api-reference/openapi/get/tokens/{mint}/whales): whale wallets holding (paid)
-- [GET /tokens/{mint}/ath](https://docs.dexploit.dev/api-reference/openapi/get/tokens/{mint}/ath): all-time-high price + ts + pair (SOL + USD)
-- [GET /tokens/{mint}/bundlers](https://docs.dexploit.dev/api-reference/openapi/get/tokens/{mint}/bundlers): bundler wallets tagged for the mint, with their true total count
-- [GET /tokens/latest](https://docs.dexploit.dev/api-reference/openapi/get/tokens/latest): newest tokens
-- [GET /tokens/multi/all](https://docs.dexploit.dev/api-reference/openapi/get/tokens/multi/all): newest tokens (alias)
-- [GET /tokens/multi/graduating](https://docs.dexploit.dev/api-reference/openapi/get/tokens/multi/graduating): pump.fun and Meteora DBC tokens near graduation; `venue` (`pumpfun`/`meteora_dbc`) narrows, default all
-- [GET /tokens/multi/graduated](https://docs.dexploit.dev/api-reference/openapi/get/tokens/multi/graduated): pump.fun and Meteora DBC tokens that graduated; `venue` (`pumpfun`/`meteora_dbc`) narrows, default all
-- [POST /tokens/multi](https://docs.dexploit.dev/api-reference/openapi/post/tokens/multi): batched lookup (≤20)
+- [GET /tokens](https://docs.dexploit.dev/api-reference/tokens/batch-token-metadata): paginated token directory
+- [GET /tokens/{mint}](https://docs.dexploit.dev/api-reference/tokens/single-token-metadata): token metadata + audit
+- [GET /tokens/{mint}/audit](https://docs.dexploit.dev/api-reference/tokens/on-chain-audit-flags): rug-check audit only (PUBLIC — no API key)
+- [GET /tokens/{mint}/intel](https://docs.dexploit.dev/api-reference/tokens/token-intel-%E2%80%94-dashboard-summary): dashboard summary (actors + top10 + risk)
+- [GET /tokens/{mint}/risk](https://docs.dexploit.dev/api-reference/tokens/token-risk-score-glass-box): glass-box 0-10 risk score
+- [GET /tokens/{mint}/holders](https://docs.dexploit.dev/api-reference/tokens/token-holders-paginated): paginated holders
+- [GET /tokens/{mint}/holders/top](https://docs.dexploit.dev/api-reference/tokens/top-20-holders): top 20 holders
+- [GET /tokens/{mint}/snipers](https://docs.dexploit.dev/api-reference/tokens/snipers-holding-this-mint): per-mint snipers
+- [GET /tokens/{mint}/insiders](https://docs.dexploit.dev/api-reference/tokens/insiders-holding-this-mint): per-mint insiders
+- [GET /tokens/{mint}/smart-money](https://docs.dexploit.dev/api-reference/tokens/smart-money-wallets-holding-this-mint): smart-money wallets holding (paid)
+- [GET /tokens/{mint}/whales](https://docs.dexploit.dev/api-reference/tokens/whale-wallets-holding-this-mint): whale wallets holding (paid)
+- [GET /tokens/{mint}/ath](https://docs.dexploit.dev/api-reference/tokens/token-all-time-high-price): all-time-high price + ts + pair (SOL + USD)
+- [GET /tokens/{mint}/bundlers](https://docs.dexploit.dev/api-reference/tokens/bundler-wallets-for-a-mint): bundler wallets tagged for the mint, with their true total count
+- [GET /tokens/latest](https://docs.dexploit.dev/api-reference/tokens/newest-tokens-by-creation-time): newest tokens
+- [GET /tokens/multi/all](https://docs.dexploit.dev/api-reference/tokens/newest-tokens-solana-tracker-alias): newest tokens (alias)
+- [GET /tokens/multi/graduating](https://docs.dexploit.dev/api-reference/tokens/bonding-curve-tokens-close-to-graduation): pump.fun and Meteora DBC tokens near graduation; `venue` (`pumpfun`/`meteora_dbc`) narrows, default all
+- [GET /tokens/multi/graduated](https://docs.dexploit.dev/api-reference/tokens/bonding-curve-tokens-that-graduated): pump.fun and Meteora DBC tokens that graduated; `venue` (`pumpfun`/`meteora_dbc`) narrows, default all
+- [POST /tokens/multi](https://docs.dexploit.dev/api-reference/tokens/batched-token-lookup): batched lookup (≤20)
 
 ### Price
-- [GET /price/multi](https://docs.dexploit.dev/api-reference/openapi/get/price/multi): batched price lookup (≤100)
+- [GET /price/multi](https://docs.dexploit.dev/api-reference/price/batched-price-lookup): batched price lookup (≤100)
 
 ### Charts & price history
-- [GET /price/history](https://docs.dexploit.dev/api-reference/openapi/get/price/history): OHLCV candle series for a token (top pair, configurable resolution)
-- [GET /price/history/timestamp](https://docs.dexploit.dev/api-reference/openapi/get/price/history/timestamp): single 1m candle at-or-before a Unix-ms timestamp
-- [GET /price/history/range](https://docs.dexploit.dev/api-reference/openapi/get/price/history/range): aggregated OHLCV over [from, to]
-- [GET /chart/{token}](https://docs.dexploit.dev/api-reference/openapi/get/chart/{token}): chart-ready candles with optional per-row market_cap_sol
+- [GET /price/history](https://docs.dexploit.dev/api-reference/price/historical-price-series-for-a-token): OHLCV candle series for a token (top pair, configurable resolution)
+- [GET /price/history/timestamp](https://docs.dexploit.dev/api-reference/price/price-at-or-before-a-timestamp): single 1m candle at-or-before a Unix-ms timestamp
+- [GET /price/history/range](https://docs.dexploit.dev/api-reference/price/aggregated-ohlcv-over-an-arbitrary-range): aggregated OHLCV over [from, to]
+- [GET /chart/{token}](https://docs.dexploit.dev/api-reference/price/chart-ready-candle-series-with-market-cap): chart-ready candles with optional per-row market_cap_sol
 
 ### Time-series charts
-- [GET /holders/chart/{token}](https://docs.dexploit.dev/api-reference/openapi/get/holders/chart/{token}): holder-count time series (1h/6h/1d, event-driven, refreshed every ~15 min, up to 1 h for 10,000+ holders)
-- [GET /snipers/chart/{token}](https://docs.dexploit.dev/api-reference/openapi/get/snipers/chart/{token}): sniper wallet count over time
-- [GET /insiders/chart/{token}](https://docs.dexploit.dev/api-reference/openapi/get/insiders/chart/{token}): insider wallet count over time
-- [GET /bundlers/chart/{token}](https://docs.dexploit.dev/api-reference/openapi/get/bundlers/chart/{token}): bundler wallet count over time (null where the mint was not tagged yet)
-- [GET /tokens/{mint}/actor-chart](https://docs.dexploit.dev/api-reference/openapi/get/tokens/{mint}/actor-chart): combined actor chart — holders, snipers, insiders, dev in one call
+- [GET /holders/chart/{token}](https://docs.dexploit.dev/api-reference/time-series-charts/holder-count-time-series-for-a-token): holder-count time series (1h/6h/1d, event-driven, refreshed every ~15 min, up to 1 h for 10,000+ holders)
+- [GET /snipers/chart/{token}](https://docs.dexploit.dev/api-reference/time-series-charts/sniper-count-time-series-for-a-token): sniper wallet count over time
+- [GET /insiders/chart/{token}](https://docs.dexploit.dev/api-reference/time-series-charts/insider-count-time-series-for-a-token): insider wallet count over time
+- [GET /bundlers/chart/{token}](https://docs.dexploit.dev/api-reference/time-series-charts/bundler-count-time-series-for-a-token): bundler wallet count over time (null where the mint was not tagged yet)
+- [GET /tokens/{mint}/actor-chart](https://docs.dexploit.dev/api-reference/time-series-charts/combined-actor-time-series-holders-snipers-insiders-dev): combined actor chart — holders, snipers, insiders, dev in one call
 
 ### Discovery
-- [POST /screener](https://docs.dexploit.dev/api-reference/openapi/post/screener): token screener — ~40 filter fields, full/compact rows, warnings[], x-cache + x-total-matches-exact headers
-- [GET /search](https://docs.dexploit.dev/api-reference/openapi/get/search): flat query-string alias over POST /screener
-- [GET /exchange-traders](https://docs.dexploit.dev/api-reference/openapi/get/exchange-traders): known CEX wallets ({wallet,label}) + full count
-- [GET /bot-traders](https://docs.dexploit.dev/api-reference/openapi/get/bot-traders): wallets classified as bots ({wallet,swaps_1h,mints_1h}) + full count
-- [GET /trending](https://docs.dexploit.dev/api-reference/openapi/get/trending): per-window trending ranking
+- [POST /screener](https://docs.dexploit.dev/api-reference/screener/filter-tokens-screener): token screener — ~40 filter fields, full/compact rows, warnings[], x-cache + x-total-matches-exact headers
+- [GET /search](https://docs.dexploit.dev/api-reference/screener/flat-query-string-screener-alias): flat query-string alias over POST /screener
+- [GET /exchange-traders](https://docs.dexploit.dev/api-reference/screener/known-cex-wallets): known CEX wallets ({wallet,label}) + full count
+- [GET /bot-traders](https://docs.dexploit.dev/api-reference/screener/bot-tagged-wallets): wallets classified as bots ({wallet,swaps_1h,mints_1h}) + full count
+- [GET /trending](https://docs.dexploit.dev/api-reference/stats-&-trends/trending-tokens): per-window trending ranking
 
 ### Wallet intel
-- [GET /wallets/{wallet}/tags](https://docs.dexploit.dev/api-reference/openapi/get/wallets/{wallet}/tags): wallet classification
-- [GET /tokens/{mint}/wallet-tag-counts](https://docs.dexploit.dev/api-reference/openapi/get/tokens/{mint}/wallet-tag-counts): per-tag holder counts
-- [GET /deployer/{wallet}](https://docs.dexploit.dev/api-reference/openapi/get/deployer/{wallet}): mints deployed by a wallet (newest first; carries coverage_note)
+- [GET /wallets/{wallet}/tags](https://docs.dexploit.dev/api-reference/wallet-intel/wallet-classification-tags): wallet classification
+- [GET /tokens/{mint}/wallet-tag-counts](https://docs.dexploit.dev/api-reference/wallet-intel/per-tag-count-of-holders-for-a-token): per-tag holder counts
+- [GET /deployer/{wallet}](https://docs.dexploit.dev/api-reference/wallet-intel/tokens-deployed-by-a-wallet): mints deployed by a wallet (newest first; carries coverage_note)
 
 ### Wallet portfolio
-- [GET /wallets/{w}/holdings](https://docs.dexploit.dev/api-reference/openapi/get/wallets/{w}/holdings): on-chain holdings + USD + FIFO cost-basis overlay; falls back to fifo_fallback when the on-chain lookup is unavailable
-- [GET /wallets/{w}/holdings/basic](https://docs.dexploit.dev/api-reference/openapi/get/wallets/{w}/holdings/basic): fast FIFO-derived holdings from Dexploit's own swap index only (~30 ms, uncached)
-- [GET /wallets/{w}/trades](https://docs.dexploit.dev/api-reference/openapi/get/wallets/{w}/trades): cursor-paginated trade history, newest first, with per-trade pnl_delta_sol
-- [GET /wallets/{w}/chart](https://docs.dexploit.dev/api-reference/openapi/get/wallets/{w}/chart): daily portfolio value series; closed days immutable, today always live with provisional:true (deprecated; use /v2/pnl/wallets/{wallet}/chart)
-- [GET /wallets/{w}/pnl/basic](https://docs.dexploit.dev/api-reference/openapi/get/wallets/{w}/pnl/basic): FIFO realized + unrealized PnL; always includes a warning field; use /v2/pnl/wallets/{wallet} for position-level cost basis
-- [GET /wallets/{w}/sol-balance](https://docs.dexploit.dev/api-reference/openapi/get/wallets/{w}/sol-balance): native SOL balance + USD via Dexploit's SOL/USD rate; null when the balance lookup is unavailable, never 5xx
-- [GET /wallets/{w}/stats](https://docs.dexploit.dev/api-reference/openapi/get/wallets/{w}/stats): best/worst trade, win-rate, total volume over a configurable window
+- [GET /wallets/{w}/holdings](https://docs.dexploit.dev/api-reference/wallet-portfolio/on-chain-holdings-with-cost-basis-overlay): on-chain holdings + USD + FIFO cost-basis overlay; falls back to fifo_fallback when the on-chain lookup is unavailable
+- [GET /wallets/{w}/holdings/basic](https://docs.dexploit.dev/api-reference/wallet-portfolio/fast-fifo-derived-holdings): fast FIFO-derived holdings from Dexploit's own swap index only (~30 ms, uncached)
+- [GET /wallets/{w}/trades](https://docs.dexploit.dev/api-reference/wallet-portfolio/wallet-trade-history-with-per-trade-pnl): cursor-paginated trade history, newest first, with per-trade pnl_delta_sol
+- [GET /wallets/{w}/chart](https://docs.dexploit.dev/api-reference/wallet-portfolio/daily-portfolio-value-chart): daily portfolio value series; closed days immutable, today always live with provisional:true (deprecated; use /v2/pnl/wallets/{wallet}/chart)
+- [GET /wallets/{w}/pnl/basic](https://docs.dexploit.dev/api-reference/wallet-portfolio/fifo-realized-and-unrealized-pnl): FIFO realized + unrealized PnL; always includes a warning field; use /v2/pnl/wallets/{wallet} for position-level cost basis
+- [GET /wallets/{w}/sol-balance](https://docs.dexploit.dev/api-reference/wallet-portfolio/native-sol-balance): native SOL balance + USD via Dexploit's SOL/USD rate; null when the balance lookup is unavailable, never 5xx
+- [GET /wallets/{w}/stats](https://docs.dexploit.dev/api-reference/wallet-portfolio/aggregate-wallet-trading-statistics): best/worst trade, win-rate, total volume over a configurable window
 
 ### Wallet PnL (v2)
 Cost-basis PnL. `pnl_mode=raw|strict|adjusted` (default adjusted). All `*_sol` are SOL; `avg_cost_per_token`/spot price are lamports per atomic unit; PnL timestamps are epoch ms.
-- [GET /v2/pnl/wallets/{wallet}](https://docs.dexploit.dev/api-reference/openapi/get/v2/pnl/wallets/{wallet}): cost-basis summary — realized + read-time-spot unrealized SOL, open/closed counts, USD, compact positions
-- [GET /v2/pnl/wallets/{wallet}/positions](https://docs.dexploit.dev/api-reference/openapi/get/v2/pnl/wallets/{wallet}/positions): paginated positions (status/mint/min_value_sol/sort, breakdown=1)
-- [GET /v2/pnl/wallets/{wallet}/tokens/{token}](https://docs.dexploit.dev/api-reference/openapi/get/v2/pnl/wallets/{wallet}/tokens/{token}): single position, always glass-box (breakdown + tags); position:null when none
-- [GET /v2/pnl/wallets/{wallet}/history](https://docs.dexploit.dev/api-reference/openapi/get/v2/pnl/wallets/{wallet}/history): compute-on-read daily series (one point per active day)
-- [GET /v2/pnl/wallets/{wallet}/chart](https://docs.dexploit.dev/api-reference/openapi/get/v2/pnl/wallets/{wallet}/chart): chart-shaped series + summary header (read-time-spot unrealized reconciles with /v2)
-- [GET /v2/pnl/wallets/{wallet}/performance](https://docs.dexploit.dev/api-reference/openapi/get/v2/pnl/wallets/{wallet}/performance): streaks, headline realized drawdown + secondary equity drawdown, best/worst day
-- [GET /v2/pnl/wallets/{wallet}/highlights](https://docs.dexploit.dev/api-reference/openapi/get/v2/pnl/wallets/{wallet}/highlights): biggest winner/loser, fastest flip, longest hold, most traded, biggest single buy/sell
-- [GET /v2/pnl/wallets/{wallet}/risk](https://docs.dexploit.dev/api-reference/openapi/get/v2/pnl/wallets/{wallet}/risk): value-weighted concentration (top1/3/5, HHI) + exposure over priced open positions (mode-independent)
-- [GET /v2/pnl/tokens/{token}/first-buyers](https://docs.dexploit.dev/api-reference/openapi/get/v2/pnl/tokens/{token}/first-buyers): earliest buyers; enrich=1 attaches each buyer's current PnL
-- [GET /v2/pnl/tokens/{token}/traders](https://docs.dexploit.dev/api-reference/openapi/get/v2/pnl/tokens/{token}/traders): traders ranked by realized PnL (breakdown + is_kol; platform/dex accepted-but-ignored → warnings)
-- [POST /v2/pnl/positions/batch](https://docs.dexploit.dev/api-reference/openapi/post/v2/pnl/positions/batch): batch (wallet,mint) pairs (1..200, order-aligned, uncached)
-- [POST /v2/pnl/wallets/{wallet}/positions/batch](https://docs.dexploit.dev/api-reference/openapi/post/v2/pnl/wallets/{wallet}/positions/batch): one wallet across many mints (1..100, null for missing)
-- [POST /v2/pnl/tokens/{token}/positions/batch](https://docs.dexploit.dev/api-reference/openapi/post/v2/pnl/tokens/{token}/positions/batch): one token across many wallets (1..200, wallet-keyed rows)
-- [POST /v2/pnl/wallets/batch](https://docs.dexploit.dev/api-reference/openapi/post/v2/pnl/wallets/batch): per-wallet summaries byte-identical to GET /v2/pnl/wallets/{wallet} (1..100)
+- [GET /v2/pnl/wallets/{wallet}](https://docs.dexploit.dev/api-reference/wallet-pnl-v2/wallet-cost-basis-pnl-summary): cost-basis summary — realized + read-time-spot unrealized SOL, open/closed counts, USD, compact positions
+- [GET /v2/pnl/wallets/{wallet}/positions](https://docs.dexploit.dev/api-reference/wallet-pnl-v2/list-a-wallets-positions): paginated positions (status/mint/min_value_sol/sort, breakdown=1)
+- [GET /v2/pnl/wallets/{wallet}/tokens/{token}](https://docs.dexploit.dev/api-reference/wallet-pnl-v2/single-wallet-token-position): single position, always glass-box (breakdown + tags); position:null when none
+- [GET /v2/pnl/wallets/{wallet}/history](https://docs.dexploit.dev/api-reference/wallet-pnl-v2/daily-pnl-history-series): compute-on-read daily series (one point per active day)
+- [GET /v2/pnl/wallets/{wallet}/chart](https://docs.dexploit.dev/api-reference/wallet-pnl-v2/pnl-chart-+-summary-header): chart-shaped series + summary header (read-time-spot unrealized reconciles with /v2)
+- [GET /v2/pnl/wallets/{wallet}/performance](https://docs.dexploit.dev/api-reference/wallet-pnl-v2/streaks-drawdown-&-bestworst-day): streaks, headline realized drawdown + secondary equity drawdown, best/worst day
+- [GET /v2/pnl/wallets/{wallet}/highlights](https://docs.dexploit.dev/api-reference/wallet-pnl-v2/standout-positions): biggest winner/loser, fastest flip, longest hold, most traded, biggest single buy/sell
+- [GET /v2/pnl/wallets/{wallet}/risk](https://docs.dexploit.dev/api-reference/wallet-pnl-v2/concentration-&-exposure-risk): value-weighted concentration (top1/3/5, HHI) + exposure over priced open positions (mode-independent)
+- [GET /v2/pnl/tokens/{token}/first-buyers](https://docs.dexploit.dev/api-reference/wallet-pnl-v2/token-first-buyers): earliest buyers; enrich=1 attaches each buyer's current PnL
+- [GET /v2/pnl/tokens/{token}/traders](https://docs.dexploit.dev/api-reference/wallet-pnl-v2/token-traders-by-realized-pnl): traders ranked by realized PnL (breakdown + is_kol; platform/dex accepted-but-ignored → warnings)
+- [POST /v2/pnl/positions/batch](https://docs.dexploit.dev/api-reference/wallet-pnl-v2/batch-positions-by-wallet-mint-pairs): batch (wallet,mint) pairs (1..200, order-aligned, uncached)
+- [POST /v2/pnl/wallets/{wallet}/positions/batch](https://docs.dexploit.dev/api-reference/wallet-pnl-v2/batch-positions-for-one-wallet-across-mints): one wallet across many mints (1..100, null for missing)
+- [POST /v2/pnl/tokens/{token}/positions/batch](https://docs.dexploit.dev/api-reference/wallet-pnl-v2/batch-positions-for-one-token-across-wallets): one token across many wallets (1..200, wallet-keyed rows)
+- [POST /v2/pnl/wallets/batch](https://docs.dexploit.dev/api-reference/wallet-pnl-v2/batch-wallet-pnl-summaries): per-wallet summaries byte-identical to GET /v2/pnl/wallets/{wallet} (1..100)
 
 ### Leaderboards & KOLs
-- [GET /v2/pnl/leaderboard/top](https://docs.dexploit.dev/api-reference/openapi/get/v2/pnl/leaderboard/top): top wallets by realized PnL over period=1d|7d|30d|90d (exclude_arbitrage default true)
-- [GET /v2/pnl/leaderboard/kols](https://docs.dexploit.dev/api-reference/openapi/get/v2/pnl/leaderboard/kols): all-time KOL realized-PnL board (+ twitter_handle/display_name; exclude_arbitrage default false)
-- [GET /v2/pnl/leaderboard/kols/period](https://docs.dexploit.dev/api-reference/openapi/get/v2/pnl/leaderboard/kols/period): KOL board filtered to a window, ranked by all-time realized
-- [GET /v2/pnl/leaderboard/kols/calendar](https://docs.dexploit.dev/api-reference/openapi/get/v2/pnl/leaderboard/kols/calendar): realized-only heatmap (top-N KOL rows × days; range ≤90d)
-- [GET /v2/pnl/leaderboard/kols/date](https://docs.dexploit.dev/api-reference/openapi/get/v2/pnl/leaderboard/kols/date): top KOLs by realized on one UTC day (win_rate/trade_count omitted)
+- [GET /v2/pnl/leaderboard/top](https://docs.dexploit.dev/api-reference/leaderboards-&-kols/top-wallets-by-realized-pnl): top wallets by realized PnL over period=1d|7d|30d|90d (exclude_arbitrage default true)
+- [GET /v2/pnl/leaderboard/kols](https://docs.dexploit.dev/api-reference/leaderboards-&-kols/all-time-kol-leaderboard): all-time KOL realized-PnL board (+ twitter_handle/display_name; exclude_arbitrage default false)
+- [GET /v2/pnl/leaderboard/kols/period](https://docs.dexploit.dev/api-reference/leaderboards-&-kols/kol-leaderboard-window-filtered): KOL board filtered to a window, ranked by all-time realized
+- [GET /v2/pnl/leaderboard/kols/calendar](https://docs.dexploit.dev/api-reference/leaderboards-&-kols/kol-realized-pnl-heatmap-calendar): realized-only heatmap (top-N KOL rows × days; range ≤90d)
+- [GET /v2/pnl/leaderboard/kols/date](https://docs.dexploit.dev/api-reference/leaderboards-&-kols/top-kols-on-a-single-day): top KOLs by realized on one UTC day (win_rate/trade_count omitted)
 
 ### Rugs
-- [GET /rugs](https://docs.dexploit.dev/api-reference/openapi/get/rugs): recent liquidity-rug / drain events across all venues (7-day window; drained_pct is 0..1, lp_sol_pulled is whole SOL, with lp_sol_pulled_lamports beside it; reason/graduated are WS-only); requires X-API-Key
-- [GET /tokens/{mint}/rugs](https://docs.dexploit.dev/api-reference/openapi/get/tokens/{mint}/rugs): rug history for one mint (newest first; malformed mint → 400); requires X-API-Key
+- [GET /rugs](https://docs.dexploit.dev/api-reference/rugs/recent-rugs-all-venues): recent liquidity-rug / drain events across all venues (7-day window; drained_pct is 0..1, lp_sol_pulled is whole SOL, with lp_sol_pulled_lamports beside it; reason/graduated are WS-only); requires X-API-Key
+- [GET /tokens/{mint}/rugs](https://docs.dexploit.dev/api-reference/rugs/rug-history-for-one-mint): rug history for one mint (newest first; malformed mint → 400); requires X-API-Key
 
 ### Pump lifecycle
-- [GET /pump-lifecycle](https://docs.dexploit.dev/api-reference/openapi/get/pump-lifecycle): lifecycle event poll for pump.fun and Meteora DBC; `venue` (`pumpfun`/`meteora_dbc`) narrows, default all, unknown → 400 invalid_filter:venue. Valid `status` values are ONLY `new`/`completing`/`graduating`/`migrated` (`migrated` = graduated: `pumpfun` to `pumpswap`, `meteora_dbc` to `meteora_damm_v2` or `meteora_pools`) — any other (incl. `graduated`/`rugged`) → 400 invalid_filter:status. (The `/ws/pump-lifecycle` socket was removed; use the swaps WS discovery rooms for a live push.)
+- [GET /pump-lifecycle](https://docs.dexploit.dev/api-reference/pump-lifecycle/bonding-curve-token-lifecycle-events): lifecycle event poll for pump.fun and Meteora DBC; `venue` (`pumpfun`/`meteora_dbc`) narrows, default all, unknown → 400 invalid_filter:venue. Valid `status` values are ONLY `new`/`completing`/`graduating`/`migrated` (`migrated` = graduated: `pumpfun` to `pumpswap`, `meteora_dbc` to `meteora_damm_v2` or `meteora_pools`) — any other (incl. `graduated`/`rugged`) → 400 invalid_filter:status. (The `/ws/pump-lifecycle` socket was removed; use the swaps WS discovery rooms for a live push.)
 
 ### Account
-- [GET /credits](https://docs.dexploit.dev/api-reference/openapi/get/credits): RPS-tier usage snapshot
-- [GET /subscription](https://docs.dexploit.dev/api-reference/openapi/get/subscription): subscription status (JWT)
+- [GET /credits](https://docs.dexploit.dev/api-reference/account/rps-tier-usage-snapshot): RPS-tier usage snapshot
+- [GET /subscription](https://docs.dexploit.dev/api-reference/account/current-subscription-status): subscription status (JWT)
 
 ## Streaming
 - [WebSocket: swaps](https://docs.dexploit.dev/streaming/websocket): per-swap firehose. Join the `latest`/`graduating`/`graduated` discovery rooms for pump.fun mint/graduation events (the old `/ws/pump-lifecycle` socket was removed; poll REST `GET /pump-lifecycle` for one-shot history).
