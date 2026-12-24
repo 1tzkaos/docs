@@ -429,10 +429,9 @@ Fix a missing or refused key before you try again: many requests without a valid
 # changelog
 
 
-<Update label="2026-12-23" description="Changed: the Free 14-day history window covers wallet PnL, KOL and the gRPC cursor">
+<Update label="2026-12-24" description="Changed: the Free 14-day history window covers wallet PnL and KOL">
 - On Free, a `before`, `from`, `to`, `date` or chart `window` older than 14 days on the wallet PnL and KOL routes returns `403 HISTORY_WINDOW_EXCEEDED`. A UTC day counts from its midnight, so the earliest day you can name is 13 days before today.
-- Requests that name no time return dated rows from the last 14 days only. Whole-life totals are unchanged.
-- gRPC `StreamFromCursor` returns `PERMISSION_DENIED` for a cursor older than 14 days.
+- A request that names no time gets the last 14 days only on trade history, the daily PnL series and charts, closed positions, first buyers and the KOL calendar. Whole-life totals are unchanged.
 - Paid keys are not affected. See [history window](/concepts/quotas-errors#free-tier-monthly-cap-and-history-window).
 </Update>
 
@@ -2909,11 +2908,7 @@ stream.on("data", (swap) => console.log(swap));
 
 ### `StreamFromCursor(StreamFromCursorRequest) → stream UnifiedSwap`
 
-Replays swaps after a cursor, then continues with live swaps. The request takes the same `filter` as `StreamLive` and a `cursor`: a Solana `slot` and, optionally, the `signature` of the last swap you received.
-
-Set a filter and keep the gap short. A replay that is too large, or one started while too many are running, ends with `RESOURCE_EXHAUSTED`.
-
-On Free, a cursor older than 14 days returns `PERMISSION_DENIED`. The trailing metadata carries `error-code` (`HISTORY_WINDOW_EXCEEDED`), `oldest-allowed`, `window-days` and `upgrade-url`.
+**Reserved for v1.1.** Currently returns `UNIMPLEMENTED`. Will replay history from a Solana slot cursor + transition to live.
 
 ## Amount fields
 
@@ -2984,8 +2979,7 @@ Clients are expected to reconnect. The current scenario where this happens in pr
 |---|---|
 | `UNAUTHENTICATED` | Missing/invalid api_key in metadata. |
 | `RESOURCE_EXHAUSTED` | Stream cap exceeded, OR slow client buffer overflow. |
-| `PERMISSION_DENIED` | Free plan: the `StreamFromCursor` cursor is older than 14 days. |
-| `INVALID_ARGUMENT` | Missing or malformed cursor, or an invalid filter. |
+| `UNIMPLEMENTED` | `StreamFromCursor` (reserved for v1.1). |
 | `INTERNAL` | Server-side bug. Retry; report if persistent. |
 
 ## Compared to WebSocket `/ws/swaps`
