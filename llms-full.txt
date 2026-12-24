@@ -168,6 +168,9 @@ Each candle is built from real trade events — `volume_sol`, `volume_lamports`,
   <Card title="Stream live swaps" icon="bolt" href="/streaming/websocket">
     Replace polling with a WebSocket subscription.
   </Card>
+  <Card title="Use it from an AI agent" icon="robot" href="/mcp-server">
+    Connect Claude, Cursor, VS Code or Codex to the MCP server.
+  </Card>
   <Card title="GitHub Examples" icon="github" href="https://github.com/DexploitV1/Dexploit-Examples">
     Working sample apps for chart, dashboard, and historical-data workflows.
   </Card>
@@ -287,6 +290,138 @@ Branch on `error.code`; `error.message` is for humans. A few families are not on
 | 429 | RPS cap exceeded in the current window. Retry with backoff, waiting the seconds in `Retry-After`. |
 
 Full error catalog: see [Quotas & errors](/concepts/quotas-errors#error-codes).
+
+
+---
+
+# mcp-server
+
+
+The Dexploit MCP server lets an AI agent call the Dexploit API for you. You ask a question, the agent picks a tool, and the answer comes from live data. It is open source ([GitHub](https://github.com/DexploitV1/Dexploit-MCP)), published on npm as [`@dexploit/mcp`](https://www.npmjs.com/package/@dexploit/mcp), and every tool is read-only.
+
+## Before you start
+
+- **Node.js 18 or later.** Your client starts the server with `npx`, so there is nothing to install.
+- **An API key.** [Create a free account](https://dexploit.dev/register) and copy the key. It is shown once.
+
+## Add it to your client
+
+Replace `<your_key>` with your key, then restart the client.
+
+<Tabs>
+  <Tab title="Claude Code">
+    ```bash
+    claude mcp add dexploit --env DEXPLOIT_API_KEY=<your_key> -- npx -y @dexploit/mcp
+    ```
+
+    Run `/mcp` in a session to see that it is connected.
+  </Tab>
+  <Tab title="Claude Desktop">
+    Open **Settings → Developer → Edit Config** and add:
+
+    ```json claude_desktop_config.json
+    {
+      "mcpServers": {
+        "dexploit": {
+          "command": "npx",
+          "args": ["-y", "@dexploit/mcp"],
+          "env": { "DEXPLOIT_API_KEY": "<your_key>" }
+        }
+      }
+    }
+    ```
+  </Tab>
+  <Tab title="Cursor">
+    ```json ~/.cursor/mcp.json
+    {
+      "mcpServers": {
+        "dexploit": {
+          "command": "npx",
+          "args": ["-y", "@dexploit/mcp"],
+          "env": { "DEXPLOIT_API_KEY": "<your_key>" }
+        }
+      }
+    }
+    ```
+  </Tab>
+  <Tab title="VS Code">
+    Set `DEXPLOIT_API_KEY` in your environment, then add this file at the root of your workspace. The key is not in the file, so you can commit it.
+
+    ```json .mcp.json
+    {
+      "mcpServers": {
+        "dexploit": {
+          "type": "stdio",
+          "command": "npx",
+          "args": ["-y", "@dexploit/mcp"],
+          "env": { "DEXPLOIT_API_KEY": "${DEXPLOIT_API_KEY}" },
+          "tools": ["*"]
+        }
+      }
+    }
+    ```
+  </Tab>
+  <Tab title="Codex">
+    ```toml ~/.codex/config.toml
+    [mcp_servers.dexploit]
+    command = "npx"
+    args = ["-y", "@dexploit/mcp"]
+
+    [mcp_servers.dexploit.env]
+    DEXPLOIT_API_KEY = "<your_key>"
+    ```
+  </Tab>
+</Tabs>
+
+<Warning>
+Keep your key out of files you commit. If a key leaks, revoke it in your [dashboard](https://dexploit.dev/dashboard) and create a new one. Do not regenerate a leaked key: the old one keeps working for 7 days.
+</Warning>
+
+## Try it
+
+Ask your agent:
+
+- "What is the price of `DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263`, and how has it moved in the last 24 hours?"
+- "Which tokens are close to graduating from pump.fun right now? Check the top three for safety flags."
+- "What does this wallet hold, and which of its last 50 trades lost the most?"
+- "Who are the ten largest holders of this token? Include their tags."
+
+## What it can do
+
+The server has 60 tools. These are the ones to know:
+
+| You want | Tools |
+| --- | --- |
+| A price now | `get_price`, `get_prices` (up to 100 mints) |
+| A chart for a token | `get_price_history`, `get_price_chart` (with market cap) |
+| Candles for one pool, from 1s to 1d | `find_pool`, `get_candles` |
+| Safety and holders | `get_token_audit`, `get_token_intel`, `get_token_holders`, `get_token_rugs` |
+| Tokens to look at | `get_trending`, `get_top_movers`, `run_screener` |
+| Bonding curves | `get_graduating_tokens`, `get_graduated_tokens`, `list_pump_lifecycle` |
+| A wallet | `get_wallet_holdings`, `get_wallet_trades`, `get_wallet_pnl` |
+| Raw swaps | `list_swaps`, `get_whale_swaps`, `get_swap` |
+| Your usage | `get_credits` |
+
+The [README](https://github.com/DexploitV1/Dexploit-MCP#tools) lists all of them, and the REST routes that have no tool yet. For live pushes, use the [WebSocket](/streaming/websocket).
+
+## Limits
+
+Tool calls count against your key like any other request. A Free key gets 10 requests per second, 10,000 requests per month and the last 14 days of history. One question can take several calls. See [Quotas & errors](/concepts/quotas-errors).
+
+## Troubleshooting
+
+| The agent says | What to do |
+| --- | --- |
+| No API key is set | Add `DEXPLOIT_API_KEY` to the server's `env`, then restart the client. |
+| The API key was refused | The key is mistyped, revoked or rotated. Put a working key in the config and restart the client. A key is shown only once, so create a new one in your [dashboard](https://dexploit.dev/dashboard) if you did not save it. |
+| 429 | Wait the number of seconds in the message. `get_credits` shows what you have left. |
+| 403 `HISTORY_WINDOW_EXCEEDED` | Free keys see the last 14 days. Ask for a later start time or [upgrade](https://dexploit.dev/pricing). |
+| The server does not start | Run `node --version`. It must be 18 or later. |
+| An old tool list | `npx` keeps using the version it first downloaded. Change `@dexploit/mcp` to `@dexploit/mcp@latest` in the config, then restart the client. |
+
+<Note>
+Fix a missing or refused key before you try again: many requests without a valid key can get your IP address [blocked for hours](/concepts/quotas-errors#rate-limiting).
+</Note>
 
 
 ---
