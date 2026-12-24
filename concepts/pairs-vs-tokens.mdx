@@ -1,9 +1,9 @@
 ---
 title: "Pairs vs tokens"
-description: "Why every OHLCV endpoint asks for a pair address, not a token mint."
+description: "When to pass a token mint, and when to pass a pool's pair address."
 ---
 
-If you've used other Solana data APIs, you probably ask for OHLCV by token mint. Dexploit doesn't work that way, and here's why.
+You can ask Dexploit for candles by token mint or by pool. By mint, we use the token's highest-volume pool. By pool, you choose. This page explains the difference.
 
 ## One token, many pools
 
@@ -38,9 +38,9 @@ curl -H 'X-API-Key: ohlcv_live_sk_<your_key>' \
 
 Pick the pool you want — for charting, the first pair — and pass its `pair_address` to the OHLCV / swap endpoints.
 
-## What happens if you send `mint` or `pair`
+## What happens if you send `mint` or `pair` to a pool endpoint
 
-The API rejects it with a clear pointer:
+`/api/v1/candles` and `/api/v1/candles/latest` take only `pair_address`. They reject `mint` and `pair` with a clear pointer:
 
 ```json
 {
@@ -52,13 +52,20 @@ The API rejects it with a clear pointer:
 }
 ```
 
-This is intentional. Aggregating OHLCV across pools requires us to make tradeoffs about which pool is "the" pool, and we'd rather hand that decision to you.
+This is intentional. These two endpoints are for when the exact pool matters, so the choice stays with you.
 
 ## When `mint` is the right input
 
-A few endpoints intentionally take a token mint, because they aggregate across all pools:
+These price endpoints take a token mint:
+
+- [`GET /price/history?token={mint}`](/api-reference/price/historical-price-series-for-a-token) — candles from the token's highest-volume pool. The response names it in `pair_address`.
+- [`GET /chart/{token}`](/api-reference/price/chart-ready-candle-series-with-market-cap) — candles from the same pool, with optional market cap.
+- [`GET /price/multi?tokens={mint},{mint}`](/api-reference/price/batched-price-lookup) — the latest price for up to 100 mints.
+- The WebSocket room [`price:{mint}:{tf}`](/streaming/websocket) — live bars from all of the mint's pools. Each frame carries `pair_address`.
+
+These aggregate across all of a token's pools:
 
 - [`GET /swaps/token/{mint}`](/api-reference) — every swap of a token, across pools.
 - [`GET /stats/token/{mint}`](/api-reference) — aggregate token stats.
 
-If you're using one of those, mint is correct. Everywhere else, use `pair_address`.
+Token endpoints such as `/tokens/{mint}` take a mint too. For candles from one specific pool, use `pair_address`.

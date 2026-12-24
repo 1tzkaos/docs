@@ -14,7 +14,7 @@ Dexploit gives you two things: a live stream of every swap on the Solana DEXs we
 
 <Columns cols={2}>
   <Card title="Quickstart" icon="rocket" href="/quickstart">
-    Find a pool and fetch your first candle in 5 minutes.
+    Start from a token mint and fetch your first candles.
   </Card>
   <Card title="Concepts: Pairs vs tokens" icon="graduation-cap" href="/concepts/pairs-vs-tokens">
     The one thing to internalize before you write any code.
@@ -52,66 +52,108 @@ See the full quota and rate-limit table on the [Authentication page](/authentica
 # quickstart
 
 
-You'll need an [API key](https://www.dexploit.dev/dashboard) before you start. Free tier is fine for this walkthrough.
+You'll need an [API key](https://dexploit.dev/register) before you start. Free tier is fine for this walkthrough.
 
-## 1. Find pools for your token
+## 1. Get candles for a token
 
-Dexploit indexes swap data per **pool** (pair), not per **token**. A token like BONK has separate pools on Pump.fun, PumpSwap, Raydium, and Meteora — each with its own price and volume. Read [Pairs vs tokens](/concepts/pairs-vs-tokens) for the full picture.
+Pass the token's mint to `GET /price/history`. It picks the pool with the most volume for you, so there is nothing to look up first:
 
-Start by listing pools for your token:
+<CodeGroup>
+```bash curl
+curl -H 'X-API-Key: ohlcv_live_sk_<your_key>' \
+  'https://api.dexploit.dev/price/history?token=DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263&resolution=1m&limit=10'
+```
+
+```python Python
+# pip install requests
+import requests
+
+res = requests.get(
+    "https://api.dexploit.dev/price/history",
+    params={
+        "token": "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263",
+        "resolution": "1m",
+        "limit": 10,
+    },
+    headers={"X-API-Key": "ohlcv_live_sk_<your_key>"},
+    timeout=30,
+)
+res.raise_for_status()
+series = res.json()
+print("pool:", series["pair_address"])
+for c in series["results"]:
+    # volume_sol is whole SOL (volume_lamports is the same amount in lamports).
+    print(c["ts_ms"], c["close"], c["volume_sol"])
+```
+
+```typescript TypeScript
+const res = await fetch(
+  'https://api.dexploit.dev/price/history?token=DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263&resolution=1m&limit=10',
+  { headers: { 'X-API-Key': 'ohlcv_live_sk_<your_key>' } }
+);
+const { pair_address, results } = await res.json();
+console.log('pool:', pair_address);
+// volume_sol is whole SOL (volume_lamports is the same amount in lamports).
+results.forEach(c => console.log(c.ts_ms, c.close, c.volume_sol));
+```
+</CodeGroup>
+
+`resolution` is `1m`, `5m`, `1h` or `1d`. `ts_ms` is the candle's start in Unix milliseconds, and prices are in SOL per whole token. `pair_address` in the response names the pool that was picked.
+
+## 2. Choose the pool yourself
+
+A token like BONK trades in several pools at once, each with its own price and volume. When you want one specific pool, list them and pass its `pair_address` to the candle endpoints. Read [Pairs vs tokens](/concepts/pairs-vs-tokens) for the full picture.
 
 <CodeGroup>
 ```bash curl
 curl -H 'X-API-Key: ohlcv_live_sk_<your_key>' \
   'https://api.dexploit.dev/api/v1/pairs?token_address=DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263&limit=3'
+
+curl -H 'X-API-Key: ohlcv_live_sk_<your_key>' \
+  'https://api.dexploit.dev/api/v1/candles/latest?pair_address=<pair_address>&timeframe=1m&limit=10'
+```
+
+```python Python
+import requests
+
+API = "https://api.dexploit.dev/api/v1"
+HEADERS = {"X-API-Key": "ohlcv_live_sk_<your_key>"}
+
+res = requests.get(
+    f"{API}/pairs",
+    params={"token_address": "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263", "limit": 3},
+    headers=HEADERS,
+    timeout=30,
+)
+res.raise_for_status()
+pair = res.json()["data"][0]["pair_address"]
+
+res = requests.get(
+    f"{API}/candles/latest",
+    params={"pair_address": pair, "timeframe": "1m", "limit": 10},
+    headers=HEADERS,
+    timeout=30,
+)
+res.raise_for_status()
+for c in res.json()["data"]:
+    print(c["timestamp"], c["close"], c["volume_sol"])
 ```
 
 ```typescript TypeScript
-const res = await fetch(
-  'https://api.dexploit.dev/api/v1/pairs?token_address=DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263&limit=3',
-  { headers: { 'X-API-Key': 'ohlcv_live_sk_<your_key>' } }
-);
-const { data } = await res.json();
-console.log(data);
-```
-</CodeGroup>
+const API = 'https://api.dexploit.dev/api/v1';
+const headers = { 'X-API-Key': 'ohlcv_live_sk_<your_key>' };
 
-You'll get back something like:
+const pairs = await fetch(
+  `${API}/pairs?token_address=DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263&limit=3`,
+  { headers }
+).then(r => r.json());
+const pair = pairs.data[0].pair_address;
 
-```json
-{
-  "success": true,
-  "data": [
-    {
-      "pair_address": "<pool_address>",
-      "protocol": "pumpswap",
-      "recent_volume_sol": 1234.56,
-      "status": "active"
-    }
-  ]
-}
-```
-
-Pick the `pair_address` of the pool you want — for charting, the first pair.
-
-## 2. Pull the latest candles for that pool
-
-<CodeGroup>
-```bash curl
-curl -H 'Authorization: Bearer ohlcv_live_sk_<your_key>' \
-  'https://api.dexploit.dev/api/v1/candles/latest?pair_address=<from_step_1>&timeframe=1m&limit=10'
-```
-
-```typescript TypeScript
-const res = await fetch(
-  `https://api.dexploit.dev/api/v1/candles/latest?pair_address=${pair}&timeframe=1m&limit=10`,
-  { headers: { 'Authorization': 'Bearer ohlcv_live_sk_<your_key>' } }
-);
-const { data: candles } = await res.json();
-// volume_sol is whole SOL (volume_lamports is the same amount in lamports).
-candles.forEach(c =>
-  console.log(c.timestamp, c.close, `vol ${c.volume_sol?.toFixed(2) ?? 'n/a'} SOL`)
-);
+const candles = await fetch(
+  `${API}/candles/latest?pair_address=${pair}&timeframe=1m&limit=10`,
+  { headers }
+).then(r => r.json());
+candles.data.forEach(c => console.log(c.timestamp, c.close, c.volume_sol));
 ```
 </CodeGroup>
 
@@ -121,13 +163,16 @@ Each candle is built from real trade events — `volume_sol`, `volume_lamports`,
 
 <Columns cols={2}>
   <Card title="Pairs vs tokens" icon="map" href="/concepts/pairs-vs-tokens">
-    Why every OHLCV endpoint takes `pair_address`, not the token mint.
+    When to pass a token mint, and when to pass a pool's `pair_address`.
   </Card>
   <Card title="Stream live swaps" icon="bolt" href="/streaming/websocket">
     Replace polling with a WebSocket subscription.
   </Card>
   <Card title="GitHub Examples" icon="github" href="https://github.com/DexploitV1/Dexploit-Examples">
     Working sample apps for chart, dashboard, and historical-data workflows.
+  </Card>
+  <Card title="Python guide: Telegram price alerts" icon="python" href="https://dexploit.dev/blog/solana-telegram-price-alert-bot-python">
+    A bot that messages you when a token's price moves.
   </Card>
   <Card title="Authentication" icon="key" href="/authentication">
     API keys, headers, and tier limits.
@@ -140,7 +185,7 @@ Each candle is built from real trade events — `volume_sol`, `volume_lamports`,
 # authentication
 
 
-Every request needs an API key. Generate one from your [dashboard](https://www.dexploit.dev/dashboard).
+Every request needs an API key. [Create an account](https://dexploit.dev/register) to get one.
 
 ## Sending the key
 
@@ -150,6 +195,17 @@ Pass your key in the `X-API-Key` header on every request:
 ```bash curl
 curl -H 'X-API-Key: ohlcv_live_sk_<your_key>' \
   https://api.dexploit.dev/api/v1/pairs?token_address=...
+```
+
+```python Python
+import requests
+
+res = requests.get(
+    "https://api.dexploit.dev/api/v1/pairs",
+    params={"token_address": "..."},
+    headers={"X-API-Key": "ohlcv_live_sk_<your_key>"},
+    timeout=30,
+)
 ```
 
 ```typescript TypeScript
@@ -542,7 +598,7 @@ A SOL field with no SOL value is `null`, never `0`. Handle `null` before you do 
 # concepts/pairs-vs-tokens
 
 
-If you've used other Solana data APIs, you probably ask for OHLCV by token mint. Dexploit doesn't work that way, and here's why.
+You can ask Dexploit for candles by token mint or by pool. By mint, we use the token's highest-volume pool. By pool, you choose. This page explains the difference.
 
 ## One token, many pools
 
@@ -577,9 +633,9 @@ curl -H 'X-API-Key: ohlcv_live_sk_<your_key>' \
 
 Pick the pool you want — for charting, the first pair — and pass its `pair_address` to the OHLCV / swap endpoints.
 
-## What happens if you send `mint` or `pair`
+## What happens if you send `mint` or `pair` to a pool endpoint
 
-The API rejects it with a clear pointer:
+`/api/v1/candles` and `/api/v1/candles/latest` take only `pair_address`. They reject `mint` and `pair` with a clear pointer:
 
 ```json
 {
@@ -591,16 +647,23 @@ The API rejects it with a clear pointer:
 }
 ```
 
-This is intentional. Aggregating OHLCV across pools requires us to make tradeoffs about which pool is "the" pool, and we'd rather hand that decision to you.
+This is intentional. These two endpoints are for when the exact pool matters, so the choice stays with you.
 
 ## When `mint` is the right input
 
-A few endpoints intentionally take a token mint, because they aggregate across all pools:
+These price endpoints take a token mint:
+
+- [`GET /price/history?token={mint}`](/api-reference/price/historical-price-series-for-a-token) — candles from the token's highest-volume pool. The response names it in `pair_address`.
+- [`GET /chart/{token}`](/api-reference/price/chart-ready-candle-series-with-market-cap) — candles from the same pool, with optional market cap.
+- [`GET /price/multi?tokens={mint},{mint}`](/api-reference/price/batched-price-lookup) — the latest price for up to 100 mints.
+- The WebSocket room [`price:{mint}:{tf}`](/streaming/websocket) — live bars from all of the mint's pools. Each frame carries `pair_address`.
+
+These aggregate across all of a token's pools:
 
 - [`GET /swaps/token/{mint}`](/api-reference) — every swap of a token, across pools.
 - [`GET /stats/token/{mint}`](/api-reference) — aggregate token stats.
 
-If you're using one of those, mint is correct. Everywhere else, use `pair_address`.
+Token endpoints such as `/tokens/{mint}` take a mint too. For candles from one specific pool, use `pair_address`.
 
 
 ---
@@ -1324,14 +1387,18 @@ Orca and the three Meteora venues — DBC, DLMM, and Pools — were added on
 Meteora DBC are bonding curves, so they have no add/remove-liquidity events (the
 curve *is* the liquidity).
 
-### SOL-quoted swaps only
+### SOL-quoted and other pools
 
-Every venue except Pump.fun indexes only swaps where one side is **wrapped SOL**
-(`So111…1112`). Pools quoted in USDC, USDT, or another token are not indexed, and
-neither are the non-SOL legs of a multi-hop route. This matters most on the
-concentrated-liquidity venues — Raydium CLMM, Orca, and Meteora DLMM — which list
-many USDC-quoted pools, so a meaningful share of their on-chain activity falls
-outside the index. Pump.fun is SOL-native, so all of its trades are captured.
+Most swaps we index are in pools quoted in **wrapped SOL** (`So111…1112`). At first only
+SOL-quoted swaps were indexed.
+
+Since November 2026 we also index swaps in pools quoted in another token, such as USDC. Support was
+added venue by venue, so history for these pools is much shorter than for SOL pools, and earlier swaps
+in them are not there. Do not assume every pool or venue is covered. Such a swap has `quote_mint` set.
+Where we could not value it in SOL, its SOL fields are `null`; see the
+[changelog](/changelog) and [Pairs vs tokens](/concepts/pairs-vs-tokens).
+
+Legs of a multi-hop route that trade on a venue outside this list are not indexed.
 
 ### Price &amp; liquidity quality
 
@@ -2653,7 +2720,7 @@ The keepalive options are not optional — see [Reconnect & backpressure](/strea
 
 ## Other languages
 
-Run `protoc` against the proto to generate clients for any language gRPC supports. Idiomatic examples for Rust (`tonic`), Python (`grpcio`), and TypeScript live in [DexploitV1/Dexploit-Examples](https://github.com/DexploitV1/Dexploit-Examples).
+Run `protoc` against the proto to generate clients for any language gRPC supports. Examples for Rust (`tonic`) and TypeScript live in [DexploitV1/Dexploit-Examples](https://github.com/DexploitV1/Dexploit-Examples).
 
 
 ---
@@ -2859,6 +2926,21 @@ Each card below points at a folder of [DexploitV1/Dexploit-Examples](https://git
     Idiomatic `tonic` client for the swap stream, with filters via env vars.
   </Card>
 </Columns>
+
+## Python guides
+
+These two step-by-step guides are on our blog, with the full code on the page:
+
+<Columns cols={2}>
+  <Card title="Telegram price alert bot" icon="python" href="https://dexploit.dev/blog/solana-telegram-price-alert-bot-python">
+    Watch a token's price and send a Telegram message when it moves.
+  </Card>
+  <Card title="Pump.fun graduations" icon="python" href="https://dexploit.dev/blog/pump-fun-graduation-api-python">
+    Follow tokens as they graduate from pump.fun.
+  </Card>
+</Columns>
+
+## More in the repo
 
 The repo also includes REST, OHLCV, GraphQL and gRPC (TypeScript) examples, and paper-trading bot starters. If a particular pattern is missing, [open an issue](https://github.com/DexploitV1/Dexploit-Examples/issues) — request-driven additions are how the repo grows.
 
