@@ -429,6 +429,12 @@ Fix a missing or refused key before you try again: many requests without a valid
 # changelog
 
 
+<Update label="2026-12-24" description="Added: gRPC StreamFromCursor replay, with the Free history window">
+- gRPC `StreamFromCursor` replays swaps after a cursor, then continues with live swaps. It returned `UNIMPLEMENTED` before.
+- gRPC `StreamFromCursor` returns `PERMISSION_DENIED` for a cursor older than 14 days.
+- Paid keys are not affected by the 14-day window. See [gRPC swaps](/streaming/grpc-swaps).
+</Update>
+
 <Update label="2026-12-23" description="Added: a schema version marker">
 **Schema version marker.** GraphQL and the REST routes marked in the API reference now send `X-Dexploit-Schema-Version: 2026-12-09`, the date of the last breaking change. `/ws/ohlcv` and `/ws/sol-usd` hellos add `schema_version`. It changes only on a breaking change, listed here.
 </Update>
@@ -2891,7 +2897,11 @@ stream.on("data", (swap) => console.log(swap));
 
 ### `StreamFromCursor(StreamFromCursorRequest) → stream UnifiedSwap`
 
-**Reserved for v1.1.** Currently returns `UNIMPLEMENTED`. Will replay history from a Solana slot cursor + transition to live.
+Replays swaps after a cursor, then continues with live swaps. The request takes the same `filter` as `StreamLive` and a `cursor`: a Solana `slot` and, optionally, the `signature` of the last swap you received.
+
+Set a filter and keep the gap short. A replay that is too large, or one started while too many are running, ends with `RESOURCE_EXHAUSTED`.
+
+On Free, a cursor older than 14 days returns `PERMISSION_DENIED`. The trailing metadata carries `error-code` (`HISTORY_WINDOW_EXCEEDED`), `oldest-allowed`, `window-days` and `upgrade-url`.
 
 ## Amount fields
 
@@ -2962,7 +2972,8 @@ Clients are expected to reconnect. The current scenario where this happens in pr
 |---|---|
 | `UNAUTHENTICATED` | Missing/invalid api_key in metadata. |
 | `RESOURCE_EXHAUSTED` | Stream cap exceeded, OR slow client buffer overflow. |
-| `UNIMPLEMENTED` | `StreamFromCursor` (reserved for v1.1). |
+| `PERMISSION_DENIED` | Free plan: the `StreamFromCursor` cursor is older than 14 days. |
+| `INVALID_ARGUMENT` | Missing or malformed cursor, or an invalid filter. |
 | `INTERNAL` | Server-side bug. Retry; report if persistent. |
 
 ## Compared to WebSocket `/ws/swaps`

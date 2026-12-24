@@ -3,6 +3,12 @@ title: "Changelog"
 description: "Changes to the Dexploit API that affect your client, newest first."
 ---
 
+<Update label="2026-12-24" description="Added: gRPC StreamFromCursor replay, with the Free history window">
+- gRPC `StreamFromCursor` replays swaps after a cursor, then continues with live swaps. It returned `UNIMPLEMENTED` before.
+- gRPC `StreamFromCursor` returns `PERMISSION_DENIED` for a cursor older than 14 days.
+- Paid keys are not affected by the 14-day window. See [gRPC swaps](/streaming/grpc-swaps).
+</Update>
+
 <Update label="2026-12-23" description="Added: a schema version marker">
 **Schema version marker.** GraphQL and the REST routes marked in the API reference now send `X-Dexploit-Schema-Version: 2026-12-09`, the date of the last breaking change. `/ws/ohlcv` and `/ws/sol-usd` hellos add `schema_version`. It changes only on a breaking change, listed here.
 </Update>
