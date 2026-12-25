@@ -429,10 +429,16 @@ Fix a missing or refused key before you try again: many requests without a valid
 # changelog
 
 
-<Update label="2026-12-24" description="Added: gRPC StreamFromCursor replay, with the Free history window">
-- gRPC `StreamFromCursor` replays swaps after a cursor, then continues with live swaps. It returned `UNIMPLEMENTED` before.
+<Update label="2026-12-25" description="Added: gRPC StreamFromCursor replay, with the Free history window">
+- gRPC `StreamFromCursor` replays swaps after a cursor, then continues with live swaps. The same swap can arrive twice, so drop duplicates. It returned `UNIMPLEMENTED` before.
 - gRPC `StreamFromCursor` returns `PERMISSION_DENIED` for a cursor older than 14 days.
 - Paid keys are not affected by the 14-day window. See [gRPC swaps](/streaming/grpc-swaps).
+</Update>
+
+<Update label="2026-12-24" description="Changed: the Free 14-day history window covers wallet PnL and KOL">
+- On Free, a `before`, `from`, `to`, `date` or chart `window` older than 14 days on the wallet PnL and KOL routes returns `403 HISTORY_WINDOW_EXCEEDED`. A UTC day counts from its midnight, so the earliest day you can name is 13 days before today.
+- A request that names no time gets the last 14 days only on trade history, the daily PnL series and charts, closed positions, first buyers and the KOL calendar. Whole-life totals are unchanged.
+- Paid keys are not affected. See [history window](/concepts/quotas-errors#free-tier-monthly-cap-and-history-window).
 </Update>
 
 <Update label="2026-12-23" description="Added: a schema version marker">
@@ -1160,7 +1166,7 @@ When you go over your tier's limit you get HTTP 429 with `code: "RATE_LIMIT_EXCE
 
 While `monthly_enforced` is `true` in [`/credits`](#inspecting-your-usage), a Free key that has used its 10,000 requests for the calendar month gets HTTP 429 with `code: "MONTHLY_QUOTA_EXCEEDED"`. The error carries `error.limit`, `error.used`, `error.reset_at` and `error.upgrade_url`, where `reset_at` is an RFC 3339 timestamp, 00:00 UTC on the 1st (for example `"2026-11-01T00:00:00Z"`) and `upgrade_url` is the pricing page. The message reads `You've used this month's 10,000 free requests. They reset at <reset_at>. The Developer plan has no monthly cap: <upgrade_url>`. Retrying sooner will not help; wait for the reset or upgrade. Match on `code`, not on the message text.
 
-A Free key whose request **names a time** older than 14 days gets HTTP 403 with `code: "HISTORY_WINDOW_EXCEEDED"`. The time can be a `start`/`end`, `from`/`to`, `timestamp`, `start_time`/`end_time`, `since_ms`, `before`, a pagination `cursor`, or a swap looked up by a signature older than that. The error carries `error.oldest_allowed` (RFC 3339 UTC, the earliest time the key may request), `error.window_days` and `error.upgrade_url` (the pricing page):
+A Free key whose request **names a time** older than 14 days gets HTTP 403 with `code: "HISTORY_WINDOW_EXCEEDED"`. The time can be a `start`/`end`, `from`/`to`, `timestamp`, `start_time`/`end_time`, `since_ms`, `before`, `date`, an explicit chart `window`, a pagination `cursor`, or a swap looked up by a signature older than that. A UTC day counts from its midnight, so the earliest day you can name is 13 days before today. The error carries `error.oldest_allowed` (RFC 3339 UTC, the earliest time the key may request), `error.window_days` and `error.upgrade_url` (the pricing page):
 
 ```json
 {
@@ -1177,7 +1183,7 @@ A Free key whose request **names a time** older than 14 days gets HTTP 403 with 
 
 A GraphQL query returns the same keys (`code`, `oldest_allowed`, `window_days`, `upgrade_url`) in `errors[].extensions`, with the same text in `errors[].message`. `upgrade_url` appears only on these two codes.
 
-A request that names no time is not refused, but a Free key is still read from 14 days ago and never earlier. A newest-first swaps list such as `/swaps`, a candles request (REST or GraphQL) with no `start`, `/api/v1/candles/latest`, `/chart/{token}`, `/price/history`, and an actor chart (such as `/holders/chart/{token}`) with no `from` return the last 14 days at most. A candles request returns fewer rows than `limit` when its default range is longer.
+A request that names no time is not refused, but a Free key is still read from 14 days ago and never earlier. A newest-first swaps list such as `/swaps`, a candles request (REST or GraphQL) with no `start`, `/api/v1/candles/latest`, `/chart/{token}`, `/price/history`, and an actor chart (such as `/holders/chart/{token}`) with no `from` return the last 14 days at most. So do `/wallets/{w}/trades`, `/wallets/{w}/chart` (no `window`, or `all`), `/v2/pnl/wallets/{wallet}/history` and `/chart`, closed positions, first buyers and the KOL calendar. A candles request returns fewer rows than `limit` when its default range is longer.
 
 The history check applies to these endpoints:
 
@@ -1194,8 +1200,15 @@ The history check applies to these endpoints:
 | OHLCV | `/price/history/timestamp` | `timestamp` |
 | OHLCV | `/price/history/range` | `from`, `to` |
 | OHLCV | `/holders/chart/{token}`, `/snipers/chart/{token}`, `/insiders/chart/{token}`, `/bundlers/chart/{token}`, `/tokens/{mint}/actor-chart` | `from`, `to` |
+| Wallet | `/wallets/{w}/trades` | none (last 14 days only), or `before` |
+| Wallet | `/wallets/{w}/chart` | none or `window=all` (last 14 days only); `30d`, `90d` and `1y` are refused |
+| Wallet | `/v2/pnl/wallets/{wallet}/history`, `/chart` | none (last 14 days only), or `from`, `to` |
+| Wallet | `/v2/pnl/wallets/{wallet}/performance` | `from`, `to` (none: whole life) |
+| Wallet | `/v2/pnl/wallets/{wallet}/positions` | none (closed positions: last traded in the last 14 days; open: all) |
+| Wallet | `/v2/pnl/tokens/{token}/first-buyers` | none (only first buys in the last 14 days) |
+| KOL | `/v2/pnl/leaderboard/kols/calendar`, `/kols/date` | `from`, `to` / `date` |
 
-The GraphQL `candles` query is checked the same way, on `start` and `end`, and the GraphQL swaps queries follow their REST routes. Aggregates (such as `/stats/*` and trending) are not windowed. Ask for a time inside the window, or upgrade for full history. Paid keys are not affected by either limit.
+The GraphQL `candles` query is checked the same way, on `start` and `end`, and the GraphQL swaps queries follow their REST routes. Aggregates are not windowed: `/stats/*`, trending, PnL summaries, `cumulative_realized_sol`, win rate, `/wallets/{w}/stats`, `/pnl/basic`, open positions and leaderboards. In the `/history` and `/chart` summaries, `best_day`, `worst_day` and `point_count` cover the days returned. Ask for a time inside the window, or upgrade for full history. Paid keys are not affected by either limit.
 
 ## Tier-locked features
 
@@ -1839,6 +1852,8 @@ When you request the chart:
 2. **Missing days are computed on request.** If days are missing between the last stored point and yesterday (because the wallet hasn't been queried recently), they are computed now: the wallet's swaps up to the end of each day are replayed through the FIFO engine and the resulting holdings are priced at that day's close. They are stored, so the next request is faster.
 3. **Today is computed, not stored.** The current day hasn't closed. It appears in the response as `today` with `provisional: true`, valued at current prices rather than a daily close.
 
+On Free, the series covers the last 14 days: send no `window`, or `all`. `30d`, `90d` and `1y` return `403 HISTORY_WINDOW_EXCEEDED` ([history window](/concepts/quotas-errors#free-tier-monthly-cap-and-history-window)).
+
 Closed days never go stale. The assembled series is kept for 5 minutes, so today's point can be that old; for up to 60 seconds after that it is served at once with `X-Cache: stale` while it refreshes (see [Stale responses](/concepts/quotas-errors#stale-responses)).
 
 **USD basis note.** `value_usd` in the series uses the **current** SOL/USD rate for all points, including historical ones. Dexploit does not keep a daily SOL/USD history. If you need historically accurate USD values, apply your own SOL/USD rate to `value_sol`, which is computed from actual historical prices.
@@ -1852,6 +1867,8 @@ The response always includes a `warning` field stating that this is basic FIFO r
 FIFO is a good approximation for single-wallet trading activity, but it misses cross-wallet position transfers and is not suitable for tax calculations. For position-level cost basis use `GET /v2/pnl/wallets/{wallet}`.
 
 ## Reserved parameters on trade history
+
+On Free, `/wallets/{w}/trades` lists the last 14 days only, and an older `before` returns `403 HISTORY_WINDOW_EXCEEDED`.
 
 `/wallets/{w}/trades` accepts `hide_arb` and `parse_jupiter` query parameters. They are reserved: they are accepted without error but currently have no effect. The response includes a `coverage_note` saying so.
 
@@ -2899,7 +2916,9 @@ stream.on("data", (swap) => console.log(swap));
 
 Replays swaps after a cursor, then continues with live swaps. The request takes the same `filter` as `StreamLive` and a `cursor`: a Solana `slot` and, optionally, the `signature` of the last swap you received.
 
-Set a filter and keep the gap short. A replay that is too large, or one started while too many are running, ends with `RESOURCE_EXHAUSTED`.
+With a `signature`, the replay can send swaps from the cursor's slot again, including ones you already have. Without one, it starts at the next slot. Swaps can also repeat where the replay switches to live. Drop duplicates by `signature`, `ix_index` and `pool_address`.
+
+Set a filter on `tokens`, `traders` or `pools` and keep the gap short. A replay that is too large ends with `RESOURCE_EXHAUSTED`; one that takes too long to read ends with `DEADLINE_EXCEEDED`. A call made while too many replays are running waits, then returns `RESOURCE_EXHAUSTED` with `retry-after` (seconds) and `grpc-retry-pushback-ms` metadata.
 
 On Free, a cursor older than 14 days returns `PERMISSION_DENIED`. The trailing metadata carries `error-code` (`HISTORY_WINDOW_EXCEEDED`), `oldest-allowed`, `window-days` and `upgrade-url`.
 
@@ -2971,9 +2990,10 @@ Clients are expected to reconnect. The current scenario where this happens in pr
 | Code | When |
 |---|---|
 | `UNAUTHENTICATED` | Missing/invalid api_key in metadata. |
-| `RESOURCE_EXHAUSTED` | Stream cap exceeded, OR slow client buffer overflow. |
+| `RESOURCE_EXHAUSTED` | Stream cap exceeded, slow client, or a `StreamFromCursor` replay that is too large or refused because too many are running. |
 | `PERMISSION_DENIED` | Free plan: the `StreamFromCursor` cursor is older than 14 days. |
 | `INVALID_ARGUMENT` | Missing or malformed cursor, or an invalid filter. |
+| `DEADLINE_EXCEEDED` | A `StreamFromCursor` replay took too long to read. Narrow the filter. |
 | `INTERNAL` | Server-side bug. Retry; report if persistent. |
 
 ## Compared to WebSocket `/ws/swaps`

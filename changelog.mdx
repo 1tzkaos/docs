@@ -3,10 +3,16 @@ title: "Changelog"
 description: "Changes to the Dexploit API that affect your client, newest first."
 ---
 
-<Update label="2026-12-24" description="Added: gRPC StreamFromCursor replay, with the Free history window">
-- gRPC `StreamFromCursor` replays swaps after a cursor, then continues with live swaps. It returned `UNIMPLEMENTED` before.
+<Update label="2026-12-25" description="Added: gRPC StreamFromCursor replay, with the Free history window">
+- gRPC `StreamFromCursor` replays swaps after a cursor, then continues with live swaps. The same swap can arrive twice, so drop duplicates. It returned `UNIMPLEMENTED` before.
 - gRPC `StreamFromCursor` returns `PERMISSION_DENIED` for a cursor older than 14 days.
 - Paid keys are not affected by the 14-day window. See [gRPC swaps](/streaming/grpc-swaps).
+</Update>
+
+<Update label="2026-12-24" description="Changed: the Free 14-day history window covers wallet PnL and KOL">
+- On Free, a `before`, `from`, `to`, `date` or chart `window` older than 14 days on the wallet PnL and KOL routes returns `403 HISTORY_WINDOW_EXCEEDED`. A UTC day counts from its midnight, so the earliest day you can name is 13 days before today.
+- A request that names no time gets the last 14 days only on trade history, the daily PnL series and charts, closed positions, first buyers and the KOL calendar. Whole-life totals are unchanged.
+- Paid keys are not affected. See [history window](/concepts/quotas-errors#free-tier-monthly-cap-and-history-window).
 </Update>
 
 <Update label="2026-12-23" description="Added: a schema version marker">
