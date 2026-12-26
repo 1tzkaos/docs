@@ -29,7 +29,7 @@ x-api-key: ohlcv_live_sk_<your_key>
 
 Server reflection is enabled, so `grpcurl grpc.dexploit.dev:443 list` resolves the service set (`dexploit.v1.PriceStream`, `dexploit.v1.SwapStream`) without the `.proto`.
 
-Each `Subscribe` stream counts against your key's one shared pool of concurrent streams, which also covers `SwapStream`, the `/ws` and `/ws/swaps` WebSockets and `/ws/ohlcv`: Free 1, Developer 10, Pro 50, Enterprise unlimited. The pool is shared across all streaming servers. A stream past the cap returns `RESOURCE_EXHAUSTED`. See [Streaming caps](/concepts/quotas-errors#streaming-caps).
+Each `Subscribe` stream counts against your account's one shared pool of concurrent streams, across all of its API keys, which also covers `SwapStream`, the `/ws` and `/ws/swaps` WebSockets and `/ws/ohlcv`: Free 1, Developer 10, Pro 50, Enterprise unlimited. The pool is shared across all streaming servers. A stream past the cap returns `RESOURCE_EXHAUSTED`. See [Streaming caps](/concepts/quotas-errors#streaming-caps).
 
 To tell your clients apart in the dashboard, add the optional metadata `x-dexploit-label: bot-eu-1` (1 to 32 characters of `A-Z a-z 0-9 . _ : -` and space; it is not a secret). A stream closed from the dashboard ends with `CANCELLED`. See [Label a stream](/concepts/quotas-errors#label-a-stream).
 
@@ -76,7 +76,7 @@ enum ProtocolType {
 }
 ```
 
-`price`, `token_balance`, and `sol_balance` are already decimal-adjusted doubles (not raw lamports/atomic units). `liquidity` and `creator` are protocol-specific and absent on some venues.
+`price`, `token_balance`, and `sol_balance` are already decimal-adjusted doubles (not raw lamports/atomic units). `price` is SOL per whole token (the pool's `pool_price`, otherwise the executed price, decimal-adjusted). A swap with no stateable price (a zero token amount, or unknown token decimals) is skipped: it is never sent as a raw lamports-per-atom ratio. `liquidity` and `creator` are protocol-specific and absent on some venues.
 
 ## Complete TypeScript client
 
@@ -141,4 +141,4 @@ The keepalive options are not optional — see [Reconnect & backpressure](/strea
 
 ## Other languages
 
-Run `protoc` against the proto to generate clients for any language gRPC supports. Idiomatic examples for Rust (`tonic`), Python (`grpcio`), and TypeScript live in [DexploitV1/Dexploit-Examples](https://github.com/DexploitV1/Dexploit-Examples).
+Run `protoc` against the proto to generate clients for any language gRPC supports. Examples for Rust (`tonic`) and TypeScript live in [DexploitV1/Dexploit-Examples](https://github.com/DexploitV1/Dexploit-Examples).

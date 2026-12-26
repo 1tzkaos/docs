@@ -3,6 +3,48 @@ title: "Changelog"
 description: "Changes to the Dexploit API that affect your client, newest first."
 ---
 
+<Update label="2026-12-26" description="Fixed: prices of tokens on Meteora pools">
+Prices of tokens on Meteora DAMM v2, DBC and DLMM pools now show the pool's own price after the last trade. Before, a high pool fee on the last trade could make a token look far more or less expensive than it was. Pools quoted in USDC or USDT follow later.
+</Update>
+
+<Update label="2026-12-26" description="Changed: gRPC exchange names and slow clients">
+- gRPC live streams now use the same exchange names as the REST API, for example `raydium_clmm`. If a client falls too far behind, the stream ends with `RESOURCE_EXHAUSTED` and a point to resume from, so no trades are missed silently.
+- Live streams now send null instead of 0 when a fee or reserve was not recorded.
+</Update>
+
+<Update label="2026-12-26" description="Changed: gRPC StreamFromCursor replay, with the Free history window">
+- gRPC `StreamFromCursor` replays swaps after a cursor, then continues with live swaps. Send the last swap's `slot` and `signature` (and `ix_index` and `pool_address`) to continue right after it.
+- gRPC `StreamFromCursor` returns `PERMISSION_DENIED` for a cursor older than 14 days.
+- Paid keys are not affected by the 14-day window. See [gRPC swaps](/streaming/grpc-swaps).
+</Update>
+
+<Update label="2026-12-24" description="Changed: the Free 14-day history window covers wallet PnL and KOL">
+- On Free, a `before`, `from`, `to`, `date` or chart `window` older than 14 days on the wallet PnL and KOL routes returns `403 HISTORY_WINDOW_EXCEEDED`. A UTC day counts from its midnight, so the earliest day you can name is 13 days before today.
+- A request that names no time gets the last 14 days only on trade history, the daily PnL series and charts, closed positions, first buyers and the KOL calendar. Whole-life totals are unchanged.
+- Paid keys are not affected. See [history window](/concepts/quotas-errors#free-tier-monthly-cap-and-history-window).
+</Update>
+
+<Update label="2026-12-23" description="Added: a schema version marker">
+**Schema version marker.** GraphQL and the REST routes marked in the API reference now send `X-Dexploit-Schema-Version: 2026-12-09`, the date of the last breaking change. `/ws/ohlcv` and `/ws/sol-usd` hellos add `schema_version`. It changes only on a breaking change, listed here.
+</Update>
+
+<Update label="2026-12-17" description="Documented: `agent_trade` on REST swap rows">
+- Swap rows from the REST endpoints carry an integer `agent_trade`. It was already in the responses and is now in the OpenAPI schema.
+- `0` means undetermined. `1` means computed, and the trade is not an agent trade. `2` means a pump.fun trade whose immediate invoker is pump.fun's Mayhem program.
+- It is computed on `pumpfun` rows only. Every other venue returns `0`. Mayhem rows (`2`) carry no `price_impact_bps`.
+</Update>
+
+<Update label="2026-12-16" description="Changed: a blocked IP address gets a 429 with Retry-After, not a timeout">
+- When the edge blocks an IP address for abusive request patterns, the API now answers every request from that address with HTTP 429, a `Retry-After` header and the error code `IP_TEMPORARILY_BLOCKED`. Before, such requests were silently dropped and timed out.
+- The block usually lasts 4 hours, and up to 24 hours for repeat offenders. `Retry-After` (also `error.retry_after`) is the seconds left and counts down. Always wait that value.
+- Requests made with a valid API key no longer count toward these blocks, whatever status they get (for example a `400` for invalid input, or a `403` `HISTORY_WINDOW_EXCEEDED` on Free).
+</Update>
+
+<Update label="2026-12-16" description="Changed: the stream cap refusal message now says the pool is per account">
+- The message sent when a stream is refused because your stream pool is full now reads `stream cap exceeded; tier=<tier> cap=<n>; shared by this account's keys, WebSocket, gRPC and OHLCV streams`. Before, it said `shared by all of this key's WebSocket, gRPC and OHLCV streams`, although the pool has been per account since 2026-11-27.
+- Only the text changed. The pool sizes and the close codes (`1013` on `/ws/swaps`, `4029` on `/ws/ohlcv`, `RESOURCE_EXHAUSTED` on gRPC) are the same. If your client matches on the old text, match on `stream cap exceeded` instead.
+</Update>
+
 <Update label="2026-12-09" description="API change, 2026-12-09: every amount name now says its unit">
 Update, 2026-12-10: this change shipped in two parts. REST, GraphQL and the /ws/ohlcv WebSocket switched on 2026-12-09. The /ws/swaps WebSocket (including the price and rug rooms), the gRPC streams and alert payloads switch on 2026-12-10. Until then they still send the old names.
 
@@ -128,6 +170,15 @@ A SOL field with no SOL value is `null`, never `0`. Handle `null` before you do 
 - GraphQL `SwapConnection.totalCount`. Use `edges.length`. To page, use `pageInfo.hasNextPage`, which is exact.
 </Update>
 
+<Update label="2026-11-27" description="Changed: the stream cap is per account, not per key">
+**Changed.** Your stream cap now covers your whole account, not each API key. Every streaming connection (WebSocket, gRPC and OHLCV) on every key of the account draws from one pool. The sizes are unchanged: Free 1, Developer 10, Pro 50, Enterprise unlimited.
+
+- **When:** `/ws/ohlcv` since 2026-11-25; `/ws/swaps` and gRPC since 2026-11-27.
+
+- **If you stream on more than one key:** those keys now share one pool. A Free account can hold one stream in total, whichever key opens it.
+- **The refusal message text was unchanged at first:** until 2026-12-16 it still said `stream cap exceeded; tier=<tier> cap=<n>; shared by all of this key's WebSocket, gRPC and OHLCV streams`, even though the pool was already per account (see the 2026-12-16 entry). Close codes are unchanged: `1013` on `/ws/swaps`, `4029` on `/ws/ohlcv`, `RESOURCE_EXHAUSTED` on gRPC.
+</Update>
+
 <Update label="2026-11-19" description="Added: quote side of each pool on GET /api/v1/pairs">
 **Added.** Each pair returned for a token now says what the pool is quoted in. A pool quoted in a token other than SOL used to read like an idle SOL pool, because its `recent_volume_sol` is `0`. Five keys are added to every `Pair`; existing keys are unchanged.
 
@@ -215,6 +266,15 @@ A SOL field with no SOL value is `null`, never `0`. Handle `null` before you do 
 - **`GET /v2/pnl/wallets/{wallet}/tokens/{token}`:** `pnl_mode` is returned when `position` is `null`, as it is when there is a position.
 - **`window` and `dex` on the wallet routes:** `window` on `/wallets/{w}/pnl/basic` and `/wallets/{w}/stats` also accepts `24h` and `7d`. `dex` on `/wallets/{w}/pnl/basic`, `/stats`, `/trades` and `/holdings` takes a comma-separated list of integer IDs and/or names, as `/holdings/basic` already did; a name that is not a DEX is ignored. These worked before; they were not documented.
 - **Now documented:** `total_volume_usd` on `/wallets/{w}/pnl/basic`; `from_token` and `to_token` on each trade; `truncated` and `cost_basis_available` on `/wallets/{w}/holdings`; the `{ wallet, truncated }` answer that `/wallets/{w}/pnl/basic`, `/trades` and `/holdings/basic` send for a wallet whose history is too large to compute; `reconciled`, `reconciliation_source` and `truncated` on the `/v2/pnl/wallets/{wallet}` summary.
+</Update>
+
+<Update label="2026-10-27" description="Additive: launch_at on token objects">
+**Additive.** Token objects (`/tokens/latest`, `/tokens/multi`, `/tokens/multi/graduating`, `/tokens/multi/graduated`, `/deployer/{wallet}`) now carry the token's launch time. A client that ignores keys it does not know is unaffected.
+
+- **`launch_at`:** Unix epoch seconds when the token launched, or `null` when the launch is not known.
+- **`launch_at_source`:** how it was found: `mint_created_event`, `pool_init_event` or `unknown`.
+- **`registry_inserted_at`:** when Dexploit registered the token, the same value as `created_at`.
+- **Unchanged:** `created_at` still means when Dexploit registered the token. It is not the launch time; use `launch_at` for that.
 </Update>
 
 <Update label="2026-10-15" description="Changed: Developer rate limit allows short bursts">

@@ -23,6 +23,15 @@
     }
   ],
   "components": {
+    "headers": {
+      "SchemaVersion": {
+        "description": "Date of the last breaking API change; see the changelog.",
+        "schema": {
+          "type": "string",
+          "format": "date"
+        }
+      }
+    },
     "securitySchemes": {
       "ApiKeyHeader": {
         "type": "apiKey",
@@ -90,7 +99,7 @@
           },
           "recent_volume_sol": {
             "type": "number",
-            "description": "Volume in **decimal SOL** over a recent rolling window — already divided by 1e9. NOTE: unlike the candle `volume_sol` field (which is **lamports** despite the same suffix), this `/pairs` field is real SOL — do **not** divide by 1e9 again. A pool quoted in another token reads `0` here unless some of its trades could be valued in SOL; read `recent_volume_quote` for its real volume."
+            "description": "Volume in **decimal SOL** over a recent rolling window — already divided by 1e9. NOTE: this is real SOL (a `_sol` name with no `_lamports` suffix is always whole SOL) — do **not** divide by 1e9. The candle `volume_sol` is whole SOL too, with `volume_lamports` beside it. A pool quoted in another token reads `0` here unless some of its trades could be valued in SOL; read `recent_volume_quote` for its real volume."
           },
           "status": {
             "type": "string",
@@ -190,14 +199,27 @@
             "type": "number"
           },
           "volume_sol": {
-            "type": "integer",
-            "format": "int64",
-            "description": "**Lamports**, despite the field name. Divide by 1e9 to get SOL."
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Volume traded in the bar, in **whole SOL** (a float; 1 SOL = 1e9 lamports). Do not divide by 1e9. The same amount in lamports is `volume_lamports`. `null` on a candle priced in the pool's quote token (see `native_candles` on `/pairs`), where there is no SOL value."
           },
-          "volume_token": {
-            "type": "integer",
+          "volume_lamports": {
+            "type": [
+              "integer",
+              "null"
+            ],
             "format": "int64",
-            "description": "Token base units. Divide by 10**`quote_decimals` for human-readable."
+            "description": "Volume traded in the bar, in **lamports** (1 SOL = 1e9), a u64 integer. Divide by 1e9 for SOL, or read `volume_sol`. `null` on a candle priced in the pool's quote token."
+          },
+          "volume_token_atomic": {
+            "type": "string",
+            "description": "Volume traded in the bar, in the token's atomic units (base units), as a **decimal string** so a large sum stays exact (a u64 can exceed 2^53). Divide by 10**`quote_decimals` for the whole-token amount. Replaces `volume_token`, which is removed."
+          },
+          "volume_quote": {
+            "type": "string",
+            "description": "Volume in the quote token's atomic units, as a decimal string. Present only on a candle priced in the pool's quote token."
           },
           "trade_count": {
             "type": "integer"
@@ -266,22 +288,31 @@
             "$ref": "#/components/schemas/DexId"
           },
           "sol_amount": {
-            "type": "integer",
-            "format": "int64",
-            "description": "Lamports (1 SOL = 1e9)."
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Swap size in **whole SOL** (a float; 1 SOL = 1e9 lamports). Do not divide by 1e9. `null` on a native-only leg (a swap in a pool not quoted in SOL, with no SOL equivalent); a leg of such a pool that has a SOL equivalent keeps its SOL value. The same amount in lamports is `sol_amount_lamports`."
           },
-          "token_amount": {
-            "type": "integer",
-            "format": "int64",
-            "description": "Token base units; divide by 10**`quote_decimals` for human-readable."
-          },
-          "fee": {
+          "sol_amount_lamports": {
             "type": [
               "integer",
               "null"
             ],
             "format": "int64",
-            "description": "LP fee paid, in lamports, or `null` when the fee is unknown. **`null` means unknown, not zero.** A fee is served only where it is known to be correct; where it is not, the API serves `null` instead of a number. Do not read `null` as a fee of `0`, and do not treat a sum of `fee` over rows that include a `null` as a total of the fees paid."
+            "description": "Swap size in **lamports** (a u64 integer): `sol_amount` times 1e9. `null` on a native-only leg (a swap in a pool not quoted in SOL, with no SOL equivalent)."
+          },
+          "token_amount_atomic": {
+            "type": "string",
+            "description": "Swap size in the token's atomic units, as a **decimal string** (a u64 can exceed 2^53). Divide by 10**`quote_decimals` for the whole-token amount. Replaces `token_amount`, which is removed."
+          },
+          "fee_lamports": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "LP fee paid, in lamports, or `null` when the fee is unknown. **`null` means unknown, not zero.** A fee is served only where it is known to be correct; where it is not, the API serves `null` instead of a number. Do not read `null` as a fee of `0`, and do not treat a sum of `fee_lamports` over rows that include a `null` as a total of the fees paid."
           },
           "fee_bps": {
             "type": [
@@ -290,7 +321,7 @@
             ],
             "description": "Effective LP fee, in basis points, or `null` when the rate is unknown. **`null` means unknown, not zero.**"
           },
-          "creator_fee": {
+          "creator_fee_lamports": {
             "type": [
               "integer",
               "null"
@@ -305,20 +336,23 @@
             ],
             "description": "The creator fee as a rate in basis points, or `null` when the rate is unknown. **`null` means unknown, not zero**, except on venues that have no creator fee (`raydium_amm` and `raydium_clmm`), where it is always `null`."
           },
-          "price_per_token": {
-            "type": "number",
-            "description": "The price this trade executed at, in **lamports per atomic token unit** — it is exactly `sol_amount / token_amount`, computed from the trade's own two legs and nothing else. Scale it once for SOL per whole token: `price_per_token * 10**(quote_decimals - base_decimals)` (equivalently `price_per_token * 10**quote_decimals / 1e9`, since `base_decimals` is 9). Reading the raw value as SOL-per-token overstates it by 10**(9 - quote_decimals) — 1000x for a 6-decimal token. Because it never touches pool reserves, this is the one price field that is correct on all ten venues and across all history; prefer it over `pool_price` whenever you need a price a trade could actually fill at. Matches the definition on `ScreenerResultV2.price_per_token`."
+          "price_sol": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "The price this trade executed at, in **SOL per whole token** (decimal-adjusted): `sol_amount / (token_amount_atomic / 10**quote_decimals)`. It is computed from the trade's own two legs and nothing else, so do not scale it again. Because it never touches pool reserves, this is the one price field that is correct on all ten venues and across all history; prefer it over `pool_price` whenever you need a price a trade could actually fill at. `null` when no price can be stated: a native-only leg (a swap in a pool not quoted in SOL, with no SOL equivalent), a price of 0, or a token whose decimals are unknown (`quote_decimals` of `0` means unknown, not a zero-decimal token). Replaces `price_per_token`, which is removed and was lamports per atomic unit."
           },
           "pool_price": {
             "type": "number",
-            "description": "The ratio of the pool's **reported** SOL reserve to its **reported** token reserve, scaled to SOL per whole token and passed through as the venue published it. It is a reserve statistic, not a tradeable quote. On constant-product and bonding-curve pools it lands within about a fee of the executed price; on concentrated-liquidity pools (`raydium_clmm`, `orca`, `meteora_damm_v2`, `meteora_dlmm`) the reported reserves are whole-pool inventory rather than the liquidity at the active price, and on PumpSwap pools that migrated from the pump.fun bonding curve after mid-July 2026 the ratio understates the price by `(sol_reserve + 17.58) / sol_reserve`. Use `price_per_token` for the price a trade executed at. Per-venue measured gaps are in [Data coverage](/concepts/coverage)."
+            "description": "The ratio of the pool's **reported** SOL reserve to its **reported** token reserve, scaled to SOL per whole token and passed through as the venue published it. It is a reserve statistic, not a tradeable quote. On constant-product and bonding-curve pools it lands within about a fee of the executed price; on concentrated-liquidity pools (`raydium_clmm`, `orca`, `meteora_damm_v2`, `meteora_dlmm`) the reported reserves are whole-pool inventory rather than the liquidity at the active price, and on PumpSwap pools that migrated from the pump.fun bonding curve after mid-July 2026 the ratio understates the price by `(sol_reserve + 17.58) / sol_reserve`. Use `price_sol` for the price a trade executed at. Per-venue measured gaps are in [Data coverage](/concepts/coverage)."
           },
           "price_impact_bps": {
             "type": [
               "integer",
               "null"
             ],
-            "description": "Nullable (the WebSocket feed is nullable too). `null` where no impact was computed: on `meteora_dbc` and `meteora_pools`; on `orca`, `raydium_amm`, `raydium_cpmm`, `raydium_clmm`, `meteora_dlmm` and `meteora_damm_v2` for swaps from before that venue started computing it and for swaps that couldn't be priced; on trades by pump.fun's own Mayhem program (`agent_trade = 2`, and older zero-fee `pumpfun` trades by the same program); and on dust trades whose smaller leg (`sol_amount` or `token_amount`, in base units) is under 10,000, where one unit of rounding moves the executed price by more than 1 bp. On REST a `0` is a real reading: on `pumpfun` and `pumpswap` an impact under 1 bp (truncated). On the six venues above the value is the executed price against the pool's price just before the trade, pool fee included, rounded to the nearest bp, so it is never `0`; positive means the price moved against the trader. On `pumpfun` and `pumpswap` it is computed against the pool's own reserves (on `pumpfun` the curve after the trade, so it reads zero or negative). On `pumpswap` the comparison is corrected for the SOL a pump.fun-migrated pool holds outside the account the swap reports, so it does NOT inherit the understatement described for `pool_price`. It measures impact relative to the pool, not slippage against an external reference. REST clamps it to the Int16 range (−32,768 to 32,767); the WebSocket feed carries the full value. The gRPC streams don't carry this field."
+            "description": "Nullable (the WebSocket feed is nullable too). `null` where no impact was computed: on `meteora_dbc` and `meteora_pools`; on `orca`, `raydium_amm`, `raydium_cpmm`, `raydium_clmm`, `meteora_dlmm` and `meteora_damm_v2` for swaps from before that venue started computing it and for swaps that couldn't be priced; on trades by pump.fun's own Mayhem program (`agent_trade = 2`, and older zero-fee `pumpfun` trades by the same program); and on dust trades whose smaller leg (`sol_amount_lamports` or `token_amount_atomic`, in base units) is under 10,000, where one unit of rounding moves the executed price by more than 1 bp. On REST a `0` is a real reading: on `pumpfun` and `pumpswap` an impact under 1 bp (truncated). On the six venues above the value is the executed price against the pool's price just before the trade, pool fee included, rounded to the nearest bp, so it is never `0`; positive means the price moved against the trader. On `pumpfun` and `pumpswap` it is computed against the pool's own reserves (on `pumpfun` the curve after the trade, so it reads zero or negative). On `pumpswap` the comparison is corrected for the SOL a pump.fun-migrated pool holds outside the account the swap reports, so it does NOT inherit the understatement described for `pool_price`. It measures impact relative to the pool, not slippage against an external reference. REST clamps it to the Int16 range (−32,768 to 32,767); the WebSocket feed carries the full value. The gRPC streams don't carry this field."
           },
           "base_decimals": {
             "type": "integer",
@@ -329,36 +363,65 @@
             "description": "Decimals of the *quote* side, i.e. **the token's** own decimals despite the name. Commonly 6, but 9 and other values are normal — read it per row."
           },
           "virtual_sol_reserves": {
-            "type": "integer",
-            "format": "int64",
-            "description": "Virtual SOL reserves (pump.fun bonding curve). 0 on non-pump pools."
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Virtual SOL reserves in **whole SOL** (pump.fun bonding curve). `null` where the venue reports none."
           },
-          "virtual_token_reserves": {
-            "type": "integer",
-            "format": "int64"
+          "virtual_sol_reserves_lamports": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Virtual SOL reserves in **lamports** (pump.fun bonding curve). `null` where the venue reports none."
+          },
+          "virtual_token_reserves_atomic": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Virtual token reserves (pump.fun bonding curve), in atomic units, as a decimal string."
           },
           "real_sol_reserves": {
-            "type": "integer",
-            "format": "int64",
-            "description": "Pool reserves as reported alongside the swap. On the concentrated-liquidity venues these are whole-pool totals (TVL-like), not active-tick liquidity. On `meteora_pools` liquidity sits in shared dynamic vaults, so both reserve fields come back `0`."
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Pool SOL reserves in **whole SOL**, as reported alongside the swap. On the concentrated-liquidity venues these are whole-pool totals (TVL-like), not active-tick liquidity. On `meteora_pools` liquidity sits in shared dynamic vaults, so both reserve fields come back `0`."
           },
-          "real_token_reserves": {
-            "type": "integer",
-            "format": "int64"
+          "real_sol_reserves_lamports": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Pool SOL reserves in **lamports**, as reported alongside the swap. On the concentrated-liquidity venues these are whole-pool totals (TVL-like), not active-tick liquidity. On `meteora_pools` liquidity sits in shared dynamic vaults, so both reserve fields come back `0`."
+          },
+          "real_token_reserves_atomic": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Real token reserves, in atomic units, as a decimal string."
           },
           "transfer_fee_in": {
             "type": "integer",
             "format": "int64",
-            "description": "Token-2022 transfer-fee paid on the input side (lamports/base units)."
+            "description": "Token-2022 transfer-fee paid on the input side (base units)."
           },
           "transfer_fee_out": {
             "type": "integer",
             "format": "int64"
           },
-          "cashback": {
-            "type": "integer",
+          "cashback_lamports": {
+            "type": [
+              "integer",
+              "null"
+            ],
             "format": "int64",
-            "description": "Cashback rebated to the trader (lamports)."
+            "description": "Cashback rebated to the trader, in **lamports**, or `null` when unknown."
           },
           "cashback_bps": {
             "type": "integer"
@@ -371,6 +434,15 @@
           "ix_index": {
             "type": "integer",
             "description": "The swap's index within its transaction, as numbered by the decoder that read it. Each decoder starts at `0`, so two swaps of one transaction on different venues can both be `0`. Among swaps read by the same decoder it follows the order they ran. Swaps from before 2026-05-30 carry `0`."
+          },
+          "agent_trade": {
+            "type": "integer",
+            "enum": [
+              0,
+              1,
+              2
+            ],
+            "description": "Whether the trade was made through pump.fun's Mayhem program: `0` = undetermined, `1` = computed and not an agent trade, `2` = a pump.fun trade whose immediate invoker is pump.fun's Mayhem program. Computed on `pumpfun` rows only; every other venue is `0`. Mayhem trades (`2`) carry no `price_impact_bps`."
           },
           "quote_mint": {
             "type": "string",
@@ -392,13 +464,14 @@
               "$ref": "#/components/schemas/Swap"
             }
           },
-          "total": {
-            "type": "integer",
-            "description": "Count of swaps in this page."
-          },
           "has_more": {
             "type": "boolean",
-            "description": "True if more rows match — increment `offset` to page."
+            "description": "`true` when more rows match: increment `offset` to fetch the next page. It is exact, not a guess. There is no `total` count; use `swaps.length` for the page size."
+          },
+          "since_ms": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The lower time bound the server applied, in Unix epoch milliseconds. On `/swaps/whale` it is present whenever a bound applies: the `since_ms` you sent, or the last 24 hours when you sent none. It is absent when a paid key sends `0` or less, which means no time limit (a Free key sending `0` or less is refused). On `/swaps` it is present only when a newest-first read had to be cut at a time window to answer. It is never present on `/swaps/range`, which applies exactly the `start_time` and `end_time` you sent."
           },
           "price_semantics": {
             "type": "string",
@@ -411,7 +484,6 @@
         "description": "Every swap of one transaction, returned by `GET /swaps/{signature}`.",
         "required": [
           "signature",
-          "total",
           "swaps",
           "price_semantics"
         ],
@@ -419,10 +491,6 @@
           "signature": {
             "type": "string",
             "description": "The transaction signature that was requested."
-          },
-          "total": {
-            "type": "integer",
-            "description": "Number of swaps in `swaps`. The swaps of one transaction are never paged, so this is always `swaps.length`."
           },
           "swaps": {
             "type": "array",
@@ -438,7 +506,6 @@
         },
         "example": {
           "signature": "2B9pP1c1imNEcyCPBBnE9La3UYCkBMxzNehRLXNV4Hj7y2ZqB46JwopqYgsnTkRaajgs4x5aso5CdLGBJsNK4W22",
-          "total": 2,
           "swaps": [
             {
               "timestamp": 1791398356000,
@@ -448,16 +515,19 @@
               "pair_address": "A7dPgUPsoEEG56ZopxsfyqvvMJ3tdAXM1ub86wEEFUJm",
               "user": "FajP2FjmdGDxPwbhVStVVEkMQ2sC2nEayypBztviPfNM",
               "is_buy": false,
-              "sol_amount": 54609143,
-              "token_amount": 479835144917,
-              "virtual_sol_reserves": 60499422171,
-              "virtual_token_reserves": 532071201487917,
-              "fee": 518787,
-              "price_per_token": 0.00011380813510324691,
+              "sol_amount": 0.054609143,
+              "sol_amount_lamports": 54609143,
+              "token_amount_atomic": "479835144917",
+              "virtual_sol_reserves": 60.499422171,
+              "virtual_sol_reserves_lamports": 60499422171,
+              "virtual_token_reserves_atomic": "532071201487917",
+              "fee_lamports": 518787,
+              "price_sol": 1.1380813510324692e-07,
               "dex": 1,
-              "real_sol_reserves": 30499422171,
-              "real_token_reserves": 252171201487917,
-              "creator_fee": 163828,
+              "real_sol_reserves": 30.499422171,
+              "real_sol_reserves_lamports": 30499422171,
+              "real_token_reserves_atomic": "252171201487917",
+              "creator_fee_lamports": 163828,
               "fee_bps": 95,
               "creator_fee_bps": 30,
               "price_impact_bps": -9,
@@ -466,7 +536,7 @@
               "pool_price": 1.137055003199114e-07,
               "transfer_fee_in": 0,
               "transfer_fee_out": 0,
-              "cashback": 0,
+              "cashback_lamports": 0,
               "cashback_bps": 0,
               "ix_index": 0,
               "block_tx_index": 157,
@@ -483,16 +553,19 @@
               "pair_address": "4r6FqXB4wbMxtgBMFBKQBuEFEvg9LJrgQLqvsWHGKnAK",
               "user": "FajP2FjmdGDxPwbhVStVVEkMQ2sC2nEayypBztviPfNM",
               "is_buy": true,
-              "sol_amount": 53260767,
-              "token_amount": 1880897675995,
-              "virtual_sol_reserves": 30217928086,
-              "virtual_token_reserves": 1065261652305393,
-              "fee": 505978,
-              "price_per_token": 2.831667436232272e-05,
+              "sol_amount": 0.053260767,
+              "sol_amount_lamports": 53260767,
+              "token_amount_atomic": "1880897675995",
+              "virtual_sol_reserves": 30.217928086,
+              "virtual_sol_reserves_lamports": 30217928086,
+              "virtual_token_reserves_atomic": "1065261652305393",
+              "fee_lamports": 505978,
+              "price_sol": 2.831667436232272e-08,
               "dex": 1,
-              "real_sol_reserves": 217928086,
-              "real_token_reserves": 785361652305393,
-              "creator_fee": 159783,
+              "real_sol_reserves": 0.217928086,
+              "real_sol_reserves_lamports": 217928086,
+              "real_token_reserves_atomic": "785361652305393",
+              "creator_fee_lamports": 159783,
               "fee_bps": 95,
               "creator_fee_bps": 30,
               "price_impact_bps": -17,
@@ -501,7 +574,7 @@
               "pool_price": 2.8366672188568576e-08,
               "transfer_fee_in": 0,
               "transfer_fee_out": 0,
-              "cashback": 0,
+              "cashback_lamports": 0,
               "cashback_bps": 0,
               "ix_index": 1,
               "block_tx_index": 157,
@@ -511,7 +584,7 @@
               "converted": 0
             }
           ],
-          "price_semantics": "pool_price=venue-dependent, never a tradeable price: the pool's own price on raydium_clmm, and on meteora_damm_v2, orca, meteora_dlmm and meteora_dbc from each venue's cutover date; the swap's executed price on meteora_pools; otherwise the RAW vault ratio, uncorrected; price_impact_bps=CORRECTED at read time, null where not computed; for an executed price use price_per_token. See https://docs.dexploit.dev/concepts/coverage"
+          "price_semantics": "pool_price=venue-dependent, never a tradeable price: the pool's own price on raydium_clmm, and on meteora_damm_v2, orca, meteora_dlmm and meteora_dbc from each venue's cutover date; the swap's executed price on meteora_pools; otherwise the RAW vault ratio, uncorrected; price_impact_bps=CORRECTED at read time, null where not computed; for an executed price use price_sol. See https://docs.dexploit.dev/concepts/coverage"
         }
       },
       "Protocol": {
@@ -1145,7 +1218,7 @@
               "number",
               "null"
             ],
-            "description": "Pump.fun bonding-curve progress, or `null`. Three outcomes, not two:\n\n- **`0`–`100`** — the mint is still on the pump.fun bonding curve. Progress is `real_sol_reserves / 85 SOL × 100`, taken from the mint's most recent trade, when that trade is on pump.fun, and clamped to `0`–`100`.\n- **`100.0`** — the mint has **graduated** off the curve; its most recent trade was on PumpSwap, Raydium or another venue. Graduated mints deliberately read `100.0`, not `null`.\n- **`null`** — the mint's address does not end in `pump`, **or** its most recent trade in the **last 24 hours**, on any venue, reported zero SOL reserves, or it has not traded in the last 24 hours. A graduated mint that has gone quiet for a day therefore reads `null` rather than `100.0`, so `null` does not by itself mean \"not a pump.fun token\"."
+            "description": "Pump.fun bonding-curve progress, or `null`. Three outcomes, not two:\n\n- **`0`–`100`** — the mint is still on the pump.fun bonding curve. Progress is `real_sol_reserves_lamports / 85 SOL × 100`, taken from the mint's most recent trade, when that trade is on pump.fun, and clamped to `0`–`100`.\n- **`100.0`** — the mint has **graduated** off the curve; its most recent trade was on PumpSwap, Raydium or another venue. Graduated mints deliberately read `100.0`, not `null`.\n- **`null`** — the mint's address does not end in `pump`, **or** its most recent trade in the **last 24 hours**, on any venue, reported zero SOL reserves, or it has not traded in the last 24 hours. A graduated mint that has gone quiet for a day therefore reads `null` rather than `100.0`, so `null` does not by itself mean \"not a pump.fun token\"."
           },
           "top10_pct": {
             "allOf": [
@@ -1309,9 +1382,23 @@
             "$ref": "#/components/schemas/TagStatus",
             "description": "Only on `sniper`, `insider` and `bundler`. Whether tagging has completed for this mint; it is the value the matching list endpoint (`/snipers`, `/insiders`, `/bundlers`) returns for the same mint."
           },
+          "pct_bought": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Only on `bundler`, and only when `tag_status` is `ok`. The share of total supply (0.0\u20131.0) the bundlers bought in the creation slot. `null` is unknown, never 0: there is no supply figure, or a bundler row comes from an older rule, or the read failed."
+          },
+          "pct_held": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Only on `bundler`, and only when `tag_status` is `ok`. The share of circulating supply the bundlers still hold (0.0\u20131.0), the same figure as `pct_of_circulating`. A cohort that sold out is `0.0` on a complete holder census and `null` otherwise."
+          },
           "fetch_url": {
             "type": "string",
-            "description": "Path to the full list endpoint. Present only for actor types that have a dedicated endpoint (sniper, insider, smart_money, whale)."
+            "description": "Path to the full list endpoint. Present only for actor types that have a dedicated endpoint (sniper, insider, bundler, smart_money, whale)."
           }
         }
       },
@@ -1579,9 +1666,10 @@
           "ok",
           "computing",
           "untagged",
+          "unknown",
           "unavailable"
         ],
-        "description": "Whether tagging has completed for this mint, so you can tell \"tagging ran and found no one\" from \"this mint has not been tagged yet\". Each list is judged on its own tagging: `/snipers`, `/insiders` and `/bundlers` can report different values for the same mint.\n\n- `ok`: the list is the answer. A pass completed, or the mint was first seen before pass completion was recorded and is served as it was before. An empty list means no wallet was tagged.\n- `computing`: a new mint that has not had time to be tagged (roughly its first 2 minutes). The list, `count` and `next_cursor` are `null`.\n- `untagged`: no completed pass yet, and the mint is past that first window. The list, `count` and `next_cursor` are `null`. It can still change to `ok`: a pass usually runs about 60 seconds after the mint's first swap and can be delayed by up to 600 seconds. **It can also stay `untagged` indefinitely.** A mint that never trades gets no `sniper` or `bundler` pass, and an `insider` pass needs the mint's holder records, which most new mints never get. Retry with backoff for a few minutes, then treat it as \"not covered\", not as \"none\".\n- `unavailable`: the answer could not be established, because a read failed or the mint is not in the token registry. The list, `count` and `next_cursor` are `null`. A failed read is transient, so retry. A mint the registry has not seen stays `unavailable` until it is seen.\n\nWhen the value is not `ok`, the list and `count` are `null`, never `[]` or `0`: an empty list or a zero count is an answer only when `tag_status` is `ok`. A response with no `tag_status` does not report tagging coverage; its list is an answer, as these lists always were."
+        "description": "Whether tagging has completed for this mint, so you can tell \"tagging ran and found no one\" from \"this mint has not been tagged yet\". Each list is judged on its own tagging: `/snipers`, `/insiders` and `/bundlers` can report different values for the same mint.\n\n- `ok`: the list is the answer. A pass completed, or the mint was first seen before pass completion was recorded and is served as it was before. An empty list means no wallet was tagged.\n- `computing`: a new mint that has not had time to be tagged (roughly its first 2 minutes). The list, `count` and `next_cursor` are `null`.\n- `untagged`: no completed pass yet, and the mint is past that first window. The list, `count` and `next_cursor` are `null`. It can still change to `ok`: a pass usually runs about 60 seconds after the mint's first swap and can be delayed by up to 600 seconds. **It can also stay `untagged` indefinitely.** A mint that never trades gets no `sniper` or `bundler` pass, and an `insider` pass needs the mint's holder records, which most new mints never get. Retry with backoff for a few minutes, then treat it as \"not covered\", not as \"none\".\n- `unknown`: only for `sniper` and `bundler`. The mint's launch is not in our data (it launched before our ingest began on 2026-04-08, or we hold no launch time and never saw it created), so who bought first cannot be known here. The list, `count` and `next_cursor` are `null`. It does not change: do not retry, and treat it as \"can't tell\", not as \"none\" and not as \"not tagged yet\". `insider` is never `unknown`.\n- `unavailable`: the answer could not be established, because a read failed or the mint is not in the token registry. The list, `count` and `next_cursor` are `null`. A failed read is transient, so retry. A mint the registry has not seen stays `unavailable` until it is seen.\n\nWhen the value is not `ok`, the list and `count` are `null`, never `[]` or `0`: an empty list or a zero count is an answer only when `tag_status` is `ok`. A response with no `tag_status` does not report tagging coverage; its list is an answer, as these lists always were."
       },
       "RiskResponse": {
         "type": "object",
@@ -1810,7 +1898,22 @@
           },
           "created_at": {
             "type": "integer",
-            "description": "Unix epoch seconds."
+            "description": "Unix epoch seconds when Dexploit registered the token. Not the launch time: see `launch_at`."
+          },
+          "launch_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Unix epoch seconds when the token launched. `null` when the launch is not known."
+          },
+          "launch_at_source": {
+            "type": "string",
+            "description": "How `launch_at` was found: `mint_created_event`, `pool_init_event`, or `unknown`. Empty until the token has been checked."
+          },
+          "registry_inserted_at": {
+            "type": "integer",
+            "description": "Unix epoch seconds when Dexploit registered the token. Same value as `created_at`."
           }
         }
       },
@@ -2205,7 +2308,7 @@
       },
       "PriceHistoryPoint": {
         "type": "object",
-        "description": "Single OHLCV row. `volume_sol` is **lamports** (divide by 1e9 for SOL).",
+        "description": "Single OHLCV row. `volume_sol` is whole SOL; `volume_lamports` is the same amount in lamports.",
         "properties": {
           "ts_ms": {
             "type": "integer",
@@ -2225,9 +2328,13 @@
             "type": "number"
           },
           "volume_sol": {
+            "type": "number",
+            "description": "Volume in **whole SOL** (a float). Do not divide by 1e9."
+          },
+          "volume_lamports": {
             "type": "integer",
             "format": "int64",
-            "description": "**Lamports**, despite the name. Divide by 1e9 for SOL."
+            "description": "Volume in **lamports** (u64 integer): `volume_sol` times 1e9."
           }
         }
       },
@@ -2283,9 +2390,13 @@
             "type": "number"
           },
           "volume_sol": {
+            "type": "number",
+            "description": "Sum of candle `volume_sol`, in **whole SOL**. Do not divide by 1e9."
+          },
+          "volume_lamports": {
             "type": "integer",
             "format": "int64",
-            "description": "Sum of candle `volume_sol` (lamports). Divide by 1e9 for SOL."
+            "description": "Sum of candle `volume_lamports`, in lamports."
           },
           "sample_count": {
             "type": "integer",
@@ -3815,7 +3926,7 @@
           },
           "price_per_token": {
             "type": "number",
-            "description": "Price in **lamports per atomic token unit** (1 SOL = 1e9 lamports). For SOL per whole token, scale by `10**(quote_decimals - base_decimals)` as on `Swap.price_per_token`."
+            "description": "Price in **lamports per atomic token unit** (1 SOL = 1e9 lamports). For SOL per whole token, scale by `10**(quote_decimals - base_decimals)` (this field is not renamed; for SOL per whole token on a swap row, read `Swap.price_sol`)."
           },
           "last_ts": {
             "type": "integer",
@@ -3842,7 +3953,7 @@
           },
           "curve_pct": {
             "type": "number",
-            "description": "Bonding-curve progress = real_sol_reserves / 85e9 * 100."
+            "description": "Bonding-curve progress = real_sol_reserves_lamports / 85e9 * 100."
           },
           "liquidity_sol": {
             "type": [
@@ -3944,7 +4055,7 @@
           },
           "price_per_token": {
             "type": "number",
-            "description": "Price in lamports per atomic token unit (1 SOL = 1e9 lamports). Same definition as `Swap.price_per_token`."
+            "description": "Price in lamports per atomic token unit (1 SOL = 1e9 lamports). Not the same unit as `Swap.price_sol`, which is already SOL per whole token."
           },
           "change_pct": {
             "type": "number"
@@ -4504,6 +4615,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "List of pools. Shape depends on whether `token_address`/`token_addresses` was supplied (see endpoint description).",
             "content": {
               "application/json": {
@@ -4642,6 +4756,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "Array of candles",
             "content": {
               "application/json": {
@@ -4764,6 +4881,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "Latest candles",
             "content": {
               "application/json": {
@@ -4845,7 +4965,7 @@
     "/swaps": {
       "get": {
         "summary": "Latest swaps",
-        "description": "Returns recent swaps with optional filters. Use this for a real-time-ish polling view; for true real-time, use [WebSocket](/streaming/websocket) or [gRPC](/streaming/grpc).",
+        "description": "Returns recent swaps with optional filters. Use this for a real-time-ish polling view; for true real-time, use [WebSocket](/streaming/websocket) or [gRPC](/streaming/grpc). With `token`, `trader` or `pool`, the read starts at the newest hour and widens (1 hour, 1 day, 7 days, 31 days, then the start of the data) until the page is full. If a very busy wallet or pool cannot be widened within one request, the page holds the newest swaps of the window that was read: the response carries `since_ms` (Unix milliseconds, the start of that window) and an `X-Swaps-Window-Secs` header (its length), and older swaps may exist. With none of `token`, `trader`, `pool` or `signature`, only the last hour is read.",
         "operationId": "listSwaps",
         "tags": [
           "Swaps"
@@ -4912,10 +5032,19 @@
             "in": "query",
             "required": false,
             "schema": {
+              "type": "number"
+            },
+            "description": "Minimum swap size in **whole SOL**, a decimal number (`min_sol=0.5` is half a SOL; 1 SOL = 1,000,000,000 lamports). Values of 1,000,000 or more are refused with HTTP 400 that names `min_lamports`, because they are almost certainly lamports sent to the old lamports-valued parameter. To filter in lamports, send `min_lamports` instead. If you send both and they disagree, the request is refused with HTTP 400."
+          },
+          {
+            "name": "min_lamports",
+            "in": "query",
+            "required": false,
+            "schema": {
               "type": "integer",
               "format": "int64"
             },
-            "description": "Minimum swap size in **lamports**, not decimal SOL (1 SOL = 1,000,000,000 lamports). The server parses this as a 64-bit unsigned integer, so a decimal value is rejected: `min_sol=20000.5` returns HTTP 400 `Failed to deserialize query string: min_sol: invalid digit found in string`. And `min_sol=20000` means 20,000 lamports (0.00002 SOL), not 20,000 SOL."
+            "description": "Minimum swap size in **lamports**, an integer (1 SOL = 1,000,000,000 lamports). A decimal value is rejected with HTTP 400. `min_lamports=20000` means 20,000 lamports (0.00002 SOL), not 20,000 SOL. Send either this or `min_sol`, not two that disagree."
           },
           {
             "name": "dex",
@@ -4956,6 +5085,15 @@
                   "$ref": "#/components/schemas/SwapsPage"
                 }
               }
+            },
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" },
+              "X-Swaps-Window-Secs": {
+                "description": "Present when the page was read from a window shorter than the full history: the length of that window in seconds. The same window starts at `since_ms` in the body.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
             }
           },
           "401": {
@@ -4984,7 +5122,7 @@
     "/swaps/range": {
       "get": {
         "summary": "Swaps in a time or slot range",
-        "description": "Page through historical swaps within a `[start_time, end_time]` (Unix epoch **seconds**) or `[start_slot, end_slot]` range. Combine with the same filters as [/swaps](#tag/swaps/get/swaps). A time window is limited to 31 days: a wider one (or an `end_time` with no `start_time`) is refused with `400`; split the request into windows of 31 days or less.",
+        "description": "Page through historical swaps within a `[start_time, end_time]` (Unix epoch **seconds**) or `[start_slot, end_slot]` range. Combine with the same filters as [/swaps](#tag/swaps/get/swaps). Name a time window: with a `token`, `trader` or `pool` it can be up to 31 days (a request that names no `start_time` and no `end_time` is refused with `400`, and so is one that is wider than 31 days or has an `end_time` with no `start_time`); without one of those it can be at most 1 hour. A request that is too wide for a busy `trader` or `pool` is refused with `400` and says the width that fits. Split the request into smaller windows. For a token's or a trader's newest swaps, use [/swaps/token/{mint}](#tag/swaps/get/swaps/token/{mint}) or [/swaps/trader/{wallet}](#tag/swaps/get/swaps/trader/{wallet}), which page by `cursor`.",
         "operationId": "listSwapsRange",
         "tags": [
           "Swaps"
@@ -5062,10 +5200,19 @@
             "in": "query",
             "required": false,
             "schema": {
+              "type": "number"
+            },
+            "description": "Minimum swap size in **whole SOL**, a decimal number (`min_sol=0.5` is half a SOL; 1 SOL = 1,000,000,000 lamports). Values of 1,000,000 or more are refused with HTTP 400 that names `min_lamports`, because they are almost certainly lamports sent to the old lamports-valued parameter. To filter in lamports, send `min_lamports` instead. If you send both and they disagree, the request is refused with HTTP 400."
+          },
+          {
+            "name": "min_lamports",
+            "in": "query",
+            "required": false,
+            "schema": {
               "type": "integer",
               "format": "int64"
             },
-            "description": "Minimum swap size in **lamports**, not decimal SOL (1 SOL = 1,000,000,000 lamports). The server parses this as a 64-bit unsigned integer, so a decimal value is rejected: `min_sol=20000.5` returns HTTP 400 `Failed to deserialize query string: min_sol: invalid digit found in string`. And `min_sol=20000` means 20,000 lamports (0.00002 SOL), not 20,000 SOL."
+            "description": "Minimum swap size in **lamports**, an integer (1 SOL = 1,000,000,000 lamports). A decimal value is rejected with HTTP 400. `min_lamports=20000` means 20,000 lamports (0.00002 SOL), not 20,000 SOL. Send either this or `min_sol`, not two that disagree."
           },
           {
             "name": "dex",
@@ -5099,6 +5246,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "Page of swaps",
             "content": {
               "application/json": {
@@ -5124,7 +5274,7 @@
     "/swaps/whale": {
       "get": {
         "summary": "Whale swaps (above threshold)",
-        "description": "Returns recent swaps with `sol_amount` above a threshold (default 10 SOL).",
+        "description": "Returns recent swaps whose size is above a threshold (default 10 SOL). Set the threshold with `min_sol` (whole SOL) or `min_lamports`.",
         "operationId": "listWhaleSwaps",
         "tags": [
           "Swaps"
@@ -5135,11 +5285,20 @@
             "in": "query",
             "required": false,
             "schema": {
+              "type": "number",
+              "default": 10
+            },
+            "description": "Minimum swap size in **whole SOL**, a decimal number (`min_sol=0.5` is half a SOL; 1 SOL = 1,000,000,000 lamports). Values of 1,000,000 or more are refused with HTTP 400 that names `min_lamports`, because they are almost certainly lamports sent to the old lamports-valued parameter. To filter in lamports, send `min_lamports` instead. If you send both and they disagree, the request is refused with HTTP 400. Default: 10 SOL when neither is sent."
+          },
+          {
+            "name": "min_lamports",
+            "in": "query",
+            "required": false,
+            "schema": {
               "type": "integer",
-              "default": 10000000000,
               "format": "int64"
             },
-            "description": "Minimum swap size in **lamports**, not decimal SOL (1 SOL = 1,000,000,000 lamports). The server parses this as a 64-bit unsigned integer, so a decimal value is rejected: `min_sol=20000.5` returns HTTP 400 `Failed to deserialize query string: min_sol: invalid digit found in string`. And `min_sol=20000` means 20,000 lamports (0.00002 SOL), not 20,000 SOL."
+            "description": "Minimum swap size in **lamports**, an integer (1 SOL = 1,000,000,000 lamports). A decimal value is rejected with HTTP 400. `min_lamports=20000` means 20,000 lamports (0.00002 SOL), not 20,000 SOL. Send either this or `min_sol`, not two that disagree."
           },
           {
             "name": "token",
@@ -5159,10 +5318,23 @@
               "minimum": 1,
               "maximum": 1000
             }
+          },
+          {
+            "name": "since_ms",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "Only swaps newer than this Unix epoch millisecond time. Default: the last 24 hours. `0` or less means no time limit on a paid key; a Free key sending it is refused. The response echoes the bound it applied as `since_ms`."
           }
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "Page of swaps",
             "content": {
               "application/json": {
@@ -5178,7 +5350,7 @@
     "/swaps/{signature}": {
       "get": {
         "summary": "Swaps of one transaction, by signature",
-        "description": "Look up the swaps emitted by a specific Solana transaction.\n\nA signature names a *transaction*, and a transaction can hold more than one swap (a multi-hop route, or swaps on several venues), so the response is an envelope: `swaps` holds every swap of the transaction and `total` counts them. A transaction with one swap gives a one-element `swaps` array. The swaps are never paged, and they come back in a fixed order (see `swaps` in the response).\n\nThis route used to return one swap object with no envelope, which for a transaction with several swaps was one of them, chosen arbitrarily. See the [changelog](/changelog).",
+        "description": "Look up the swaps emitted by a specific Solana transaction.\n\nA signature names a *transaction*, and a transaction can hold more than one swap (a multi-hop route, or swaps on several venues), so the response is an envelope: `swaps` holds every swap of the transaction. A transaction with one swap gives a one-element `swaps` array. The swaps are never paged, and they come back in a fixed order (see `swaps` in the response).\n\nThis route used to return one swap object with no envelope, which for a transaction with several swaps was one of them, chosen arbitrarily. See the [changelog](/changelog).",
         "operationId": "getSwapBySignature",
         "tags": [
           "Swaps"
@@ -5195,6 +5367,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "Every swap of the transaction",
             "content": {
               "application/json": {
@@ -5315,13 +5490,14 @@
                     },
                     "next_cursor": {
                       "type": "string",
-                      "description": "Pass as `cursor` to get the next page. Present whenever this page is full, and absent once a page reaches the end of the history. The page after the last full page can be empty."
+                      "description": "Pass as `cursor` to get the next page. Absent only when the page reaches the end of the history. A page can be short, or even empty, and still carry one (a request reads a bounded number of time windows, so a wallet with no swaps in the newest weeks gets an empty page and a `next_cursor`): keep following it until it is absent."
                     }
                   }
                 }
               }
             },
             "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" },
               "X-Cache": {
                 "description": "Present, with the value `stale`, only when the body was served past its refresh age while a refresh runs: it may predate the wallet's latest trade. Absent on a fresh body. See [Stale responses](/concepts/quotas-errors#stale-responses).",
                 "schema": {
@@ -5420,6 +5596,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "Token swaps + stats",
             "content": {
               "application/json": {
@@ -5474,6 +5653,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "Global stats",
             "content": {
               "application/json": {
@@ -5515,6 +5697,7 @@
               }
             },
             "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" },
               "X-Cache": {
                 "description": "Present, with the value `stale`, only when the body was served past its refresh age while a refresh runs: it may predate the wallet's latest trade. Absent on a fresh body. See [Stale responses](/concepts/quotas-errors#stale-responses).",
                 "schema": {
@@ -5568,6 +5751,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "Token stats",
             "content": {
               "application/json": {
@@ -5664,6 +5850,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "Trending list",
             "content": {
               "application/json": {
@@ -5785,6 +5974,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "Top movers (gainers and losers)",
             "content": {
               "application/json": {
@@ -5865,6 +6057,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "Supported protocols",
             "content": {
               "application/json": {
@@ -5913,6 +6108,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "Aggregate stats",
             "content": {
               "application/json": {
@@ -6021,6 +6219,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "Map of mint → TokenStats",
             "content": {
               "application/json": {
@@ -6093,6 +6294,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "Pool events",
             "content": {
               "application/json": {
@@ -6198,6 +6402,7 @@
           "200": {
             "description": "Filtered results. Full rows unless `compact=true`.",
             "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" },
               "x-cache": {
                 "schema": {
                   "type": "string",
@@ -6339,6 +6544,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "Token",
             "content": {
               "application/json": {
@@ -6467,6 +6675,7 @@
               }
             },
             "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" },
               "Cache-Control": {
                 "description": "`public, max-age=30` when every read succeeded; `no-store` when anything is in `unavailable` or `risk.unavailable_signals`.",
                 "schema": {
@@ -6557,6 +6766,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "Page of holders",
             "content": {
               "application/json": {
@@ -6608,6 +6820,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "Top 20 holders",
             "content": {
               "application/json": {
@@ -6678,6 +6893,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "Snipers",
             "content": {
               "application/json": {
@@ -6748,6 +6966,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "Insiders",
             "content": {
               "application/json": {
@@ -6818,6 +7039,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "Smart-money holders",
             "content": {
               "application/json": {
@@ -6891,6 +7115,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "Whale holders",
             "content": {
               "application/json": {
@@ -6945,6 +7172,7 @@
               }
             },
             "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" },
               "Cache-Control": {
                 "description": "`no-store` when `unavailable_signals` is non-empty.",
                 "schema": {
@@ -7016,6 +7244,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "ATH",
             "content": {
               "application/json": {
@@ -7090,6 +7321,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "Bundler wallets for the mint",
             "content": {
               "application/json": {
@@ -7132,6 +7366,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "Concentration",
             "content": {
               "application/json": {
@@ -7248,6 +7485,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "Newest tokens",
             "content": {
               "application/json": {
@@ -7282,6 +7522,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "Newest tokens",
             "content": {
               "application/json": {
@@ -7331,6 +7574,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "Graduating tokens",
             "content": {
               "application/json": {
@@ -7390,6 +7636,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "Graduated tokens",
             "content": {
               "application/json": {
@@ -7444,6 +7693,9 @@
         },
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "Batched lookup",
             "content": {
               "application/json": {
@@ -7481,6 +7733,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "Per-mint prices",
             "content": {
               "application/json": {
@@ -7543,6 +7798,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "Candle series for the token's top pair",
             "content": {
               "application/json": {
@@ -7626,6 +7884,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "Single candle at-or-before timestamp",
             "content": {
               "application/json": {
@@ -7681,7 +7942,7 @@
     "/price/history/range": {
       "get": {
         "summary": "Aggregated OHLCV over an arbitrary range",
-        "description": "Single aggregated OHLCV row spanning `[from, to]` (Unix ms) for the token's top pair. Internally reads candles at the requested `resolution` (default `1m`) and rolls them up: `open` = first candle open, `close` = last candle close, `high`/`low` = max/min across the range, `volume_sol` = sum, `sample_count` = number of candles aggregated.\n\nReturns 400 if the window expands to more than 10,000 candles at the chosen resolution — bump to a coarser resolution or shrink the window.",
+        "description": "Single aggregated OHLCV row spanning `[from, to]` (Unix ms) for the token's top pair. Internally reads candles at the requested `resolution` (default `1m`) and rolls them up: `open` = first candle open, `close` = last candle close, `high`/`low` = max/min across the range, `volume_lamports` = sum, `sample_count` = number of candles aggregated.\n\nReturns 400 if the window expands to more than 10,000 candles at the chosen resolution — bump to a coarser resolution or shrink the window.",
         "operationId": "getPriceHistoryRange",
         "tags": [
           "Price"
@@ -7734,6 +7995,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "Aggregated OHLCV across the range",
             "content": {
               "application/json": {
@@ -7853,6 +8117,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "Chart series",
             "content": {
               "application/json": {
@@ -7961,6 +8228,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "Holder-count series",
             "content": {
               "application/json": {
@@ -8059,6 +8329,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "Sniper-count series",
             "content": {
               "application/json": {
@@ -8157,6 +8430,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "Insider-count series",
             "content": {
               "application/json": {
@@ -8255,6 +8531,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "Bundler-count series",
             "content": {
               "application/json": {
@@ -8363,6 +8642,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "Combined actor series — wide rows",
             "content": {
               "application/json": {
@@ -8544,6 +8826,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "Tokens deployed by the wallet",
             "content": {
               "application/json": {
@@ -8740,7 +9025,7 @@
     "/wallets/{w}/trades": {
       "get": {
         "summary": "Wallet trade history with per-trade PnL",
-        "description": "Cursor-paginated trade history for a wallet, newest first. Per-trade `pnl_delta_sol` is the FIFO realized gain/loss on sells; `null` on buys.\n\nFilter by `from_token` or `to_token` to scope to a specific mint; both filter on the swap's token mint.\n\n`hide_arb` and `parse_jupiter` are reserved: accepted but currently have no effect. The response always includes a `coverage_note` saying so.\n\nResponse cached 30 seconds.",
+        "description": "Cursor-paginated trade history for a wallet, newest first. Per-trade `pnl_delta_sol` is the FIFO realized gain/loss on sells; `null` on buys.\n\nFilter by `from_token` or `to_token` to scope to a specific mint; both filter on the swap's token mint.\n\n`hide_arb` and `parse_jupiter` are reserved: accepted but currently have no effect. The response always includes a `coverage_note` saying so.\n\nResponse cached 30 seconds.\n\nOn Free, only trades from the last 14 days are listed.",
         "operationId": "getWalletTrades",
         "tags": [
           "Wallet portfolio"
@@ -8773,7 +9058,7 @@
             "schema": {
               "type": "integer"
             },
-            "description": "Cursor — Unix epoch milliseconds. Returns trades strictly older than this timestamp. Use `next_before` from the previous response."
+            "description": "Cursor — Unix epoch milliseconds. Returns trades strictly older than this timestamp. Use `next_before` from the previous response.\n\nOn Free, a value older than 14 days returns `403 HISTORY_WINDOW_EXCEEDED`."
           },
           {
             "name": "from_token",
@@ -8822,6 +9107,9 @@
           }
         ],
         "responses": {
+          "403": {
+            "description": "Free plan only: the request names a time older than the 14-day history window (`HISTORY_WINDOW_EXCEEDED`). The error carries `oldest_allowed`, `window_days` and `upgrade_url`."
+          },
           "200": {
             "description": "Trade history page",
             "content": {
@@ -8875,7 +9163,7 @@
     "/wallets/{w}/chart": {
       "get": {
         "summary": "Daily portfolio value chart",
-        "description": "**Deprecated.** Use [`GET /v2/pnl/wallets/{wallet}/chart`](#tag/wallet-pnl-v2/get/v2/pnl/wallets/{wallet}/chart) instead: it returns a PnL chart (realized, unrealized and value per day) with a summary header, where this endpoint returns only the daily portfolio value.\n\nReturns a daily portfolio-value series for the wallet. Past days are fixed once written. Missing days are computed on request from the wallet's swaps and priced with daily closes. Today is returned as `today` with `provisional: true`, valued at current prices. The assembled series is fresh for 5 minutes, then served for up to 60 s more with `X-Cache: stale` while it refreshes.\n\n`value_usd` uses the **current** SOL/USD rate for all points, including historical ones. Apply your own historical SOL/USD to `value_sol` if you need historically accurate USD values.\n\nSee [Wallet portfolio](/concepts/wallet-portfolio#chart-freshness) for the full freshness model.",
+        "description": "**Deprecated.** Use [`GET /v2/pnl/wallets/{wallet}/chart`](#tag/wallet-pnl-v2/get/v2/pnl/wallets/{wallet}/chart) instead: it returns a PnL chart (realized, unrealized and value per day) with a summary header, where this endpoint returns only the daily portfolio value.\n\nReturns a daily portfolio-value series for the wallet. Past days are fixed once written. Missing days are computed on request from the wallet's swaps and priced with daily closes. Today is returned as `today` with `provisional: true`, valued at current prices. The assembled series is fresh for 5 minutes, then served for up to 60 s more with `X-Cache: stale` while it refreshes.\n\n`value_usd` uses the **current** SOL/USD rate for all points, including historical ones. Apply your own historical SOL/USD to `value_sol` if you need historically accurate USD values.\n\nSee [Wallet portfolio](/concepts/wallet-portfolio#chart-freshness) for the full freshness model.\n\nOn Free, send no `window`, or `all`: the series covers the last 14 days. `30d`, `90d` and `1y` return `403 HISTORY_WINDOW_EXCEEDED`.",
         "deprecated": true,
         "operationId": "getWalletChart",
         "tags": [
@@ -8905,10 +9193,13 @@
               ],
               "default": "90d"
             },
-            "description": "How far back to go. `all` returns every day since the wallet's first indexed trade."
+            "description": "How far back to go. `all` returns every day since the wallet's first indexed trade (on Free, the last 14 days)."
           }
         ],
         "responses": {
+          "403": {
+            "description": "Free plan only: the request names a time older than the 14-day history window (`HISTORY_WINDOW_EXCEEDED`). The error carries `oldest_allowed`, `window_days` and `upgrade_url`."
+          },
           "200": {
             "description": "Portfolio chart series",
             "content": {
@@ -9555,7 +9846,7 @@
     "/v2/pnl/wallets/{wallet}/positions": {
       "get": {
         "summary": "List a wallet's positions",
-        "description": "Paginated cost-basis positions for a wallet. `min_value_sol` is applied **after** read-time pricing on `current_value_sol`.\n\n`total` counts the SAME set `positions[]` is paged out of, so any `offset < total` has rows behind it. For `status=open` that set is *ledger position AND still held on chain as of the newest reconciliation pass* — it is therefore NOT the wallet's on-chain position count. `onchain_held_count` is that count, and `unmatched_onchain_count` is how many held mints have no position row at all and so cannot be returned here at any offset. Both are `null` when `reconciled` is `false`.",
+        "description": "Paginated cost-basis positions for a wallet. `min_value_sol` is applied **after** read-time pricing on `current_value_sol`.\n\n`total` counts the SAME set `positions[]` is paged out of, so any `offset < total` has rows behind it. For `status=open` that set is *ledger position AND still held on chain as of the newest reconciliation pass* — it is therefore NOT the wallet's on-chain position count. `onchain_held_count` is that count, and `unmatched_onchain_count` is how many held mints have no position row at all and so cannot be returned here at any offset. Both are `null` when `reconciled` is `false`.\n\nOn Free, closed positions are limited to those last traded in the last 14 days. Open positions are all listed.",
         "operationId": "getPnlV2Positions",
         "tags": [
           "Wallet PnL (v2)"
@@ -9882,7 +10173,7 @@
     "/v2/pnl/wallets/{wallet}/history": {
       "get": {
         "summary": "Daily PnL history series",
-        "description": "Compute-on-read daily PnL series. `from`/`to` are inclusive UTC `YYYY-MM-DD`. Sparse — one point per active day. Malformed dates return `400`. Fresh for 30 s, then served for up to 60 s more with `X-Cache: stale` while it refreshes.",
+        "description": "Compute-on-read daily PnL series. `from`/`to` are inclusive UTC `YYYY-MM-DD`. Sparse — one point per active day. Malformed dates return `400`. Fresh for 30 s, then served for up to 60 s more with `X-Cache: stale` while it refreshes.\n\nOn Free, the series starts no earlier than 14 days ago; `best_day`, `worst_day` and `point_count` cover the days returned.",
         "operationId": "getPnlV2History",
         "tags": [
           "Wallet PnL (v2)"
@@ -9904,7 +10195,7 @@
             "schema": {
               "type": "string"
             },
-            "description": "Inclusive start date (UTC, `YYYY-MM-DD`)."
+            "description": "Inclusive start date (UTC, `YYYY-MM-DD`). On Free, a day more than 13 days before today (UTC) returns `403 HISTORY_WINDOW_EXCEEDED`."
           },
           {
             "name": "to",
@@ -9913,7 +10204,7 @@
             "schema": {
               "type": "string"
             },
-            "description": "Inclusive end date (UTC, `YYYY-MM-DD`)."
+            "description": "Inclusive end date (UTC, `YYYY-MM-DD`). On Free, a day more than 13 days before today (UTC) returns `403 HISTORY_WINDOW_EXCEEDED`."
           },
           {
             "name": "pnl_mode",
@@ -9932,6 +10223,9 @@
           }
         ],
         "responses": {
+          "403": {
+            "description": "Free plan only: the request names a time older than the 14-day history window (`HISTORY_WINDOW_EXCEEDED`). The error carries `oldest_allowed`, `window_days` and `upgrade_url`."
+          },
           "200": {
             "description": "Daily series",
             "content": {
@@ -10019,7 +10313,7 @@
     "/v2/pnl/wallets/{wallet}/chart": {
       "get": {
         "summary": "PnL chart + summary header",
-        "description": "Same compute-on-read daily series as `/history`, chart-shaped (`t`/`realized`/`unrealized`/`value`) plus a summary header whose `unrealized_sol` is read-time spot (reconciles with `/v2/pnl/wallets/{wallet}`). Fresh for 30 s, then served for up to 60 s more with `X-Cache: stale` while it refreshes.",
+        "description": "Same compute-on-read daily series as `/history`, chart-shaped (`t`/`realized`/`unrealized`/`value`) plus a summary header whose `unrealized_sol` is read-time spot (reconciles with `/v2/pnl/wallets/{wallet}`). Fresh for 30 s, then served for up to 60 s more with `X-Cache: stale` while it refreshes.\n\nOn Free, the series starts no earlier than 14 days ago; `best_day`, `worst_day` and `point_count` cover the days returned.",
         "operationId": "getPnlV2Chart",
         "tags": [
           "Wallet PnL (v2)"
@@ -10041,7 +10335,7 @@
             "schema": {
               "type": "string"
             },
-            "description": "Inclusive start date (UTC, `YYYY-MM-DD`)."
+            "description": "Inclusive start date (UTC, `YYYY-MM-DD`). On Free, a day more than 13 days before today (UTC) returns `403 HISTORY_WINDOW_EXCEEDED`."
           },
           {
             "name": "to",
@@ -10050,7 +10344,7 @@
             "schema": {
               "type": "string"
             },
-            "description": "Inclusive end date (UTC, `YYYY-MM-DD`)."
+            "description": "Inclusive end date (UTC, `YYYY-MM-DD`). On Free, a day more than 13 days before today (UTC) returns `403 HISTORY_WINDOW_EXCEEDED`."
           },
           {
             "name": "pnl_mode",
@@ -10069,6 +10363,9 @@
           }
         ],
         "responses": {
+          "403": {
+            "description": "Free plan only: the request names a time older than the 14-day history window (`HISTORY_WINDOW_EXCEEDED`). The error carries `oldest_allowed`, `window_days` and `upgrade_url`."
+          },
           "200": {
             "description": "Chart + summary",
             "content": {
@@ -10267,7 +10564,7 @@
             "schema": {
               "type": "string"
             },
-            "description": "Inclusive start date (UTC, `YYYY-MM-DD`)."
+            "description": "Inclusive start date (UTC, `YYYY-MM-DD`). On Free, a day more than 13 days before today (UTC) returns `403 HISTORY_WINDOW_EXCEEDED`."
           },
           {
             "name": "to",
@@ -10276,7 +10573,7 @@
             "schema": {
               "type": "string"
             },
-            "description": "Inclusive end date (UTC, `YYYY-MM-DD`)."
+            "description": "Inclusive end date (UTC, `YYYY-MM-DD`). On Free, a day more than 13 days before today (UTC) returns `403 HISTORY_WINDOW_EXCEEDED`."
           },
           {
             "name": "pnl_mode",
@@ -10295,6 +10592,9 @@
           }
         ],
         "responses": {
+          "403": {
+            "description": "Free plan only: the request names a time older than the 14-day history window (`HISTORY_WINDOW_EXCEEDED`). The error carries `oldest_allowed`, `window_days` and `upgrade_url`."
+          },
           "200": {
             "description": "Performance analytics",
             "content": {
@@ -10809,7 +11109,7 @@
     "/v2/pnl/tokens/{token}/first-buyers": {
       "get": {
         "summary": "Token first buyers",
-        "description": "Earliest buyers of a token, ordered by (first_buy_ts, first_slot, first_sig). With `enrich=1`, each buyer's current (wallet, mint) PnL is attached. Cached 60s.",
+        "description": "Earliest buyers of a token, ordered by (first_buy_ts, first_slot, first_sig). With `enrich=1`, each buyer's current (wallet, mint) PnL is attached. Cached 60s.\n\nOn Free, only buyers whose first buy is in the last 14 days are listed, so the list can be empty.",
         "operationId": "getPnlV2FirstBuyers",
         "tags": [
           "Wallet PnL (v2)"
@@ -12038,7 +12338,7 @@
     "/v2/pnl/leaderboard/kols/calendar": {
       "get": {
         "summary": "KOL realized-PnL heatmap calendar",
-        "description": "Realized-only heatmap (rows = top-N KOLs, cols = days). Range defaults to the last 30 days, hard-capped at 90 days. `from > to` or a span > 90 days returns `400`. Cached 300s, single-flighted.",
+        "description": "Realized-only heatmap (rows = top-N KOLs, cols = days). Range defaults to the last 30 days, hard-capped at 90 days. `from > to` or a span > 90 days returns `400`. Cached 300s, single-flighted.\n\nOn Free, days older than 14 days are left out.",
         "operationId": "getLeaderboardKolsCalendar",
         "tags": [
           "Leaderboards & KOLs"
@@ -12051,7 +12351,7 @@
             "schema": {
               "type": "string"
             },
-            "description": "Inclusive start date (UTC, `YYYY-MM-DD`). Defaults to `to`−30d."
+            "description": "Inclusive start date (UTC, `YYYY-MM-DD`). Defaults to `to`−30d. On Free, a day more than 13 days before today (UTC) returns `403 HISTORY_WINDOW_EXCEEDED`."
           },
           {
             "name": "to",
@@ -12060,7 +12360,7 @@
             "schema": {
               "type": "string"
             },
-            "description": "Inclusive end date (UTC, `YYYY-MM-DD`). Defaults to today UTC."
+            "description": "Inclusive end date (UTC, `YYYY-MM-DD`). Defaults to today UTC. On Free, a day more than 13 days before today (UTC) returns `403 HISTORY_WINDOW_EXCEEDED`."
           },
           {
             "name": "pnl_mode",
@@ -12091,6 +12391,9 @@
           }
         ],
         "responses": {
+          "403": {
+            "description": "Free plan only: the request names a time older than the 14-day history window (`HISTORY_WINDOW_EXCEEDED`). The error carries `oldest_allowed`, `window_days` and `upgrade_url`."
+          },
           "200": {
             "description": "Calendar heatmap",
             "content": {
@@ -12183,7 +12486,7 @@
             "schema": {
               "type": "string"
             },
-            "description": "UTC day (`YYYY-MM-DD`). Defaults to yesterday UTC."
+            "description": "UTC day (`YYYY-MM-DD`). Defaults to yesterday UTC. On Free, a day more than 13 days before today (UTC) returns `403 HISTORY_WINDOW_EXCEEDED`."
           },
           {
             "name": "pnl_mode",
@@ -12237,6 +12540,9 @@
           }
         ],
         "responses": {
+          "403": {
+            "description": "Free plan only: the request names a time older than the 14-day history window (`HISTORY_WINDOW_EXCEEDED`). The error carries `oldest_allowed`, `window_days` and `upgrade_url`."
+          },
           "200": {
             "description": "Day ranking",
             "content": {
@@ -12921,6 +13227,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "Screener results",
             "content": {
               "application/json": {
@@ -13033,6 +13342,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "CEX wallet list",
             "content": {
               "application/json": {
@@ -13122,6 +13434,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "Bot wallet list",
             "content": {
               "application/json": {
@@ -13186,7 +13501,7 @@
     "/rugs": {
       "get": {
         "summary": "Recent rugs (all venues)",
-        "description": "Most-recent liquidity-rug / drain events across **all venues**, newest first, over a **7-day rolling window**. Reads the `rug_detected` rows the rug classifier persists. `drained_pct` is a **0..1 fraction** (not a percentage) and `lp_sol_pulled` is **already in SOL** (lamports ÷ 1e9). The live-only `reason`/`graduated` fields are **not** on this REST shape — use the [`rugs` WebSocket room](/streaming/websocket#the-global-rugs-room) for those. **Requires an API key** (header `X-API-Key`, or `?api_key=` / `Authorization: Bearer`).",
+        "description": "Most-recent liquidity-rug / drain events across **all venues**, newest first, over a **7-day rolling window**. Reads the `rug_detected` rows the rug classifier persists. `drained_pct` is a **0..1 fraction** (not a percentage) and `lp_sol_pulled` is **whole SOL** (the same amount in lamports is `lp_sol_pulled_lamports`). The live-only `reason`/`graduated` fields are **not** on this REST shape — use the [`rugs` WebSocket room](/streaming/websocket#the-global-rugs-room) for those. **Requires an API key** (header `X-API-Key`, or `?api_key=` / `Authorization: Bearer`).",
         "operationId": "getRecentRugs",
         "tags": [
           "Rugs"
@@ -13230,6 +13545,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "Recent rug list",
             "content": {
               "application/json": {
@@ -13267,7 +13585,12 @@
                           },
                           "lp_sol_pulled": {
                             "type": "number",
-                            "description": "SOL liquidity removed, **already in SOL** (the raw `lamports` value is divided by `1e9` for you — do **not** divide again)."
+                            "description": "SOL liquidity removed, in **whole SOL** (a float; do **not** divide by 1e9)."
+                          },
+                          "lp_sol_pulled_lamports": {
+                            "type": "integer",
+                            "format": "int64",
+                            "description": "The same amount in **lamports** (a u64 integer): `lp_sol_pulled` times 1e9."
                           },
                           "signature": {
                             "type": "string",
@@ -13355,6 +13678,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "Rug history for the mint",
             "content": {
               "application/json": {
@@ -13396,7 +13722,12 @@
                           },
                           "lp_sol_pulled": {
                             "type": "number",
-                            "description": "SOL liquidity removed, **already in SOL** (the raw `lamports` value is divided by `1e9` for you — do **not** divide again)."
+                            "description": "SOL liquidity removed, in **whole SOL** (a float; do **not** divide by 1e9)."
+                          },
+                          "lp_sol_pulled_lamports": {
+                            "type": "integer",
+                            "format": "int64",
+                            "description": "The same amount in **lamports** (a u64 integer): `lp_sol_pulled` times 1e9."
                           },
                           "signature": {
                             "type": "string",
@@ -13498,6 +13829,9 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Dexploit-Schema-Version": { "$ref": "#/components/headers/SchemaVersion" }
+            },
             "description": "Trending tokens (SOL-denominated).",
             "content": {
               "application/json": {

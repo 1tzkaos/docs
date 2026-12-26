@@ -41,14 +41,18 @@ Orca and the three Meteora venues — DBC, DLMM, and Pools — were added on
 Meteora DBC are bonding curves, so they have no add/remove-liquidity events (the
 curve *is* the liquidity).
 
-### SOL-quoted swaps only
+### SOL-quoted and other pools
 
-Every venue except Pump.fun indexes only swaps where one side is **wrapped SOL**
-(`So111…1112`). Pools quoted in USDC, USDT, or another token are not indexed, and
-neither are the non-SOL legs of a multi-hop route. This matters most on the
-concentrated-liquidity venues — Raydium CLMM, Orca, and Meteora DLMM — which list
-many USDC-quoted pools, so a meaningful share of their on-chain activity falls
-outside the index. Pump.fun is SOL-native, so all of its trades are captured.
+Most swaps we index are in pools quoted in **wrapped SOL** (`So111…1112`). At first only
+SOL-quoted swaps were indexed.
+
+Since November 2026 we also index swaps in pools quoted in another token, such as USDC. Support was
+added venue by venue, so history for these pools is much shorter than for SOL pools, and earlier swaps
+in them are not there. Do not assume every pool or venue is covered. Such a swap has `quote_mint` set.
+Where we could not value it in SOL, its SOL fields are `null`; see the
+[changelog](/changelog) and [Pairs vs tokens](/concepts/pairs-vs-tokens).
+
+Legs of a multi-hop route that trade on a venue outside this list are not indexed.
 
 ### Price &amp; liquidity quality
 
@@ -76,7 +80,7 @@ pool and grows without bound as the pool drains.
 Those three now report a pool price rather than the ratio — see footnote 3 for
 the dates — so this gap applies to rows before them. `pool_price` still differs
 by venue and by date, so for a price that is the same everywhere use
-`price_per_token` scaled by `10^(quote_decimals − base_decimals)`, which comes
+`price_sol` (already SOL per whole token), which comes
 from the trade itself and is correct on every venue and for all history.
 
 #### <sup>2</sup> PumpSwap pools migrated from pump.fun
@@ -89,7 +93,7 @@ holding a few hundred SOL, and it grows as the pool drains: on a live row from a
 pool reporting **0.56 SOL** of reserve, `pool_price` sat **32.6× below** the price
 the same trade filled at — exactly the factor the formula predicts. Pools that
 graduated before that date, and manually-created PumpSwap pools, carry no such
-offset. `price_per_token` is unaffected either way.
+offset. `price_sol` is unaffected either way.
 
 #### <sup>3</sup> Vault-ratio venues and TVL-like reserves
 
@@ -120,11 +124,11 @@ means no price yet.
 #### <sup>4</sup> Meteora Dynamic AMM (Pools)
 
 On `meteora_pools`, liquidity sits in dynamic vaults shared across many pools, so
-no per-pool reserve is derivable from a swap: `real_sol_reserves` and
-`real_token_reserves` come back **`0`**, not absent. `pool_price` is populated,
+no per-pool reserve is derivable from a swap: `real_sol_reserves`, `real_sol_reserves_lamports` and
+`real_token_reserves_atomic` come back **`0`**, not absent. `pool_price` is populated,
 but on this venue it is not a pool ratio at all — it is that swap's own executed
 price, decimals-adjusted, so it equals
-`price_per_token × 10^(quote_decimals − base_decimals)` exactly. Add/remove-liquidity
+`price_sol` exactly. Add/remove-liquidity
 events for this venue aren't published yet.
 
 ## Endpoints affected

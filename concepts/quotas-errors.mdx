@@ -53,6 +53,8 @@ Endpoints live under different base paths, and one is served by a separate servi
 
 All paths share the same host, `https://api.dexploit.dev`, and the same `Authorization` / API-key auth.
 
+GraphQL and the REST routes marked in the API reference send `X-Dexploit-Schema-Version`, the date of the last breaking change. See the [changelog](/changelog).
+
 ## Rate limits
 
 Paid tiers are **capped requests-per-second with unlimited monthly usage.** The **Free** tier is capped at 10 requests per second, **10,000 requests per calendar month**, and **14 days of history**. Pick a tier that matches your sustained throughput.
@@ -68,7 +70,7 @@ Paid tiers are **capped requests-per-second with unlimited monthly usage.** The 
 
 **Developer and Pro allow short bursts.** Developer sustains 100 requests per second and Pro 500. Developer can send a short burst above its rate, but never more than about 120 in any one second. A burst bigger than the allowance can be refused even when you are under your rate over a whole second, so spread your requests across the second instead of sending a second's worth at once.
 
-Over the limit you get a 429 with `Retry-After: 1`.
+Over the limit you get a 429 with `Retry-After: 1`. Always wait the value in `Retry-After`: other 429s can carry a much longer one.
 
 **GraphQL:** each top-level field counts as one request against your per-second limit (max 10 per request), and a request your key cannot cover is refused whole with a 429. See [GraphQL](/api-reference/graphql#rate-limits).
 
@@ -102,13 +104,15 @@ On Free, `current_window_used` is the number of requests counted in the current 
 
 ## Rate limiting
 
-When you go over your tier's limit you get HTTP 429 with `code: "RATE_LIMIT_EXCEEDED"` and a `Retry-After: 1` header. Wait that long and retry; [`GET /credits`](#inspecting-your-usage) shows how much of your allowance is in use.
+When you go over your tier's limit you get HTTP 429 with `code: "RATE_LIMIT_EXCEEDED"` and a `Retry-After: 1` header. Wait that long and retry; [`GET /credits`](#inspecting-your-usage) shows how much of your allowance is in use. Other 429s can carry a much longer `Retry-After`, so always wait the number of seconds the header gives, not a fixed second.
+
+**Blocked IP address.** If the edge sees a burst of requests from one IP address that looks like probing, such as many requests with no API key or an invalid one, it blocks that address for a while. Every request from it then gets HTTP 429 with `code: "IP_TEMPORARILY_BLOCKED"`, a `Retry-After` header and `error.retry_after`, both the seconds left, counting down. The block usually lasts 4 hours, and up to 24 hours for repeat offenders. Before 2026-12-16 a blocked address was silently dropped, so requests timed out. Requests made with a valid API key do not count toward a block, whatever status they get (for example a `400` for invalid input, or a `403` `HISTORY_WINDOW_EXCEEDED` on Free).
 
 ## Free-tier monthly cap and history window
 
 While `monthly_enforced` is `true` in [`/credits`](#inspecting-your-usage), a Free key that has used its 10,000 requests for the calendar month gets HTTP 429 with `code: "MONTHLY_QUOTA_EXCEEDED"`. The error carries `error.limit`, `error.used`, `error.reset_at` and `error.upgrade_url`, where `reset_at` is an RFC 3339 timestamp, 00:00 UTC on the 1st (for example `"2026-11-01T00:00:00Z"`) and `upgrade_url` is the pricing page. The message reads `You've used this month's 10,000 free requests. They reset at <reset_at>. The Developer plan has no monthly cap: <upgrade_url>`. Retrying sooner will not help; wait for the reset or upgrade. Match on `code`, not on the message text.
 
-A Free key whose request **names a time** older than 14 days gets HTTP 403 with `code: "HISTORY_WINDOW_EXCEEDED"`. The time can be a `start`/`end`, `from`/`to`, `timestamp`, `start_time`/`end_time`, `since_ms`, `before`, a pagination `cursor`, or a swap looked up by a signature older than that. The error carries `error.oldest_allowed` (RFC 3339 UTC, the earliest time the key may request), `error.window_days` and `error.upgrade_url` (the pricing page):
+A Free key whose request **names a time** older than 14 days gets HTTP 403 with `code: "HISTORY_WINDOW_EXCEEDED"`. The time can be a `start`/`end`, `from`/`to`, `timestamp`, `start_time`/`end_time`, `since_ms`, `before`, `date`, an explicit chart `window`, a pagination `cursor`, or a swap looked up by a signature older than that. A UTC day counts from its midnight, so the earliest day you can name is 13 days before today. The error carries `error.oldest_allowed` (RFC 3339 UTC, the earliest time the key may request), `error.window_days` and `error.upgrade_url` (the pricing page):
 
 ```json
 {
@@ -125,24 +129,32 @@ A Free key whose request **names a time** older than 14 days gets HTTP 403 with 
 
 A GraphQL query returns the same keys (`code`, `oldest_allowed`, `window_days`, `upgrade_url`) in `errors[].extensions`, with the same text in `errors[].message`. `upgrade_url` appears only on these two codes.
 
-A candles request (REST or GraphQL) that names no `start`, or an actor chart (such as `/holders/chart/{token}`) that names no `from`, is not refused. Its range begins no earlier than the window, so a Free key gets the last 14 days at most, and fewer rows than `limit` on candles when the default range is longer.
+A request that names no time is not refused, but a Free key is still read from 14 days ago and never earlier. A newest-first swaps list such as `/swaps`, a candles request (REST or GraphQL) with no `start`, `/api/v1/candles/latest`, `/chart/{token}`, `/price/history`, and an actor chart (such as `/holders/chart/{token}`) with no `from` return the last 14 days at most. So do `/wallets/{w}/trades`, `/wallets/{w}/chart` (no `window`, or `all`), `/v2/pnl/wallets/{wallet}/history` and `/chart`, closed positions, first buyers and the KOL calendar. A candles request returns fewer rows than `limit` when its default range is longer.
 
 The history check applies to these endpoints:
 
 | Service | Endpoint | Time parameter |
 | --- | --- | --- |
-| Swaps | `/swaps` | `signature` (the swap's own time) |
+| Swaps | `/swaps` | none (newest swaps, last 14 days only), or `signature` (the swap's own time) |
 | Swaps | `/swaps/range` | `start_time`, `end_time`, or `signature` (the swap's own time) |
-| Swaps | `/swaps/whale` | `since_ms` (`0` or less means the beginning of time) |
+| Swaps | `/swaps/whale` | `since_ms` (omitted: the last 24 hours; on a Free key the earliest is 14 days and `0` or less is refused) |
 | Swaps | `/swaps/{signature}` | the swap's own time |
-| Swaps | `/swaps/trader/{wallet}`, `/swaps/token/{mint}` | `cursor` |
-| Swaps | `/pool-events` | `before` |
+| Swaps | `/swaps/trader/{wallet}`, `/swaps/token/{mint}` | none (last 14 days only), or `cursor` |
+| Swaps | `/pool-events` | none (last 14 days only), or `before` |
 | OHLCV | `/api/v1/candles` | `start`, `end` |
+| OHLCV | `/api/v1/candles/latest`, `/chart/{token}`, `/price/history` | none (last 14 days only) |
 | OHLCV | `/price/history/timestamp` | `timestamp` |
 | OHLCV | `/price/history/range` | `from`, `to` |
 | OHLCV | `/holders/chart/{token}`, `/snipers/chart/{token}`, `/insiders/chart/{token}`, `/bundlers/chart/{token}`, `/tokens/{mint}/actor-chart` | `from`, `to` |
+| Wallet | `/wallets/{w}/trades` | none (last 14 days only), or `before` |
+| Wallet | `/wallets/{w}/chart` | none or `window=all` (last 14 days only); `30d`, `90d` and `1y` are refused |
+| Wallet | `/v2/pnl/wallets/{wallet}/history`, `/chart` | none (last 14 days only), or `from`, `to` |
+| Wallet | `/v2/pnl/wallets/{wallet}/performance` | `from`, `to` (none: whole life) |
+| Wallet | `/v2/pnl/wallets/{wallet}/positions` | none (closed positions: last traded in the last 14 days; open: all) |
+| Wallet | `/v2/pnl/tokens/{token}/first-buyers` | none (only first buys in the last 14 days) |
+| KOL | `/v2/pnl/leaderboard/kols/calendar`, `/kols/date` | `from`, `to` / `date` |
 
-The GraphQL `candles` query is checked the same way, on `start` and `end`. `/price/history`, `/chart/{token}`, `/api/v1/candles/latest` and aggregates are not windowed. Ask for a time inside the window, or upgrade for full history. Paid keys are not affected by either limit.
+The GraphQL `candles` query is checked the same way, on `start` and `end`, and the GraphQL swaps queries follow their REST routes. Aggregates are not windowed: `/stats/*`, trending, PnL summaries, `cumulative_realized_sol`, win rate, `/wallets/{w}/stats`, `/pnl/basic`, open positions and leaderboards. In the `/history` and `/chart` summaries, `best_day`, `worst_day` and `point_count` cover the days returned. Ask for a time inside the window, or upgrade for full history. Paid keys are not affected by either limit.
 
 ## Tier-locked features
 
@@ -165,21 +177,21 @@ Currently tier-locked endpoints: `/tokens/{mint}/smart-money`, `/tokens/{mint}/w
 
 ## Streaming caps
 
-Each API key has **one pool** of concurrent streams, sized by its tier. Every open stream on every transport draws from that same pool: a gRPC `dexploit.v1.SwapStream` stream, a gRPC `dexploit.v1.PriceStream` stream, a `/ws` or `/ws/swaps` WebSocket, and a `/ws/ohlcv` WebSocket. The pool is shared across all of our streaming servers, so your cap is the same wherever your streams land.
+Each account has **one pool** of concurrent streams, sized by its tier. It is shared by every API key on the account. Every open stream on every transport and every key draws from that same pool: a gRPC `dexploit.v1.SwapStream` stream, a gRPC `dexploit.v1.PriceStream` stream, a `/ws` or `/ws/swaps` WebSocket, and a `/ws/ohlcv` WebSocket. The pool is shared across all of our streaming servers, so your cap is the same wherever your streams land.
 
-| Tier | Max concurrent streams per key |
+| Tier | Max concurrent streams per account |
 |---|---|
 | Free | 1 |
 | Developer | 10 |
 | Pro | 50 |
 | Enterprise | unlimited |
 
-A Free key holding one `/ws/swaps` connection is therefore refused when it opens `/ws/ohlcv`, and the other way round.
+A Free account holding one `/ws/swaps` connection is therefore refused when it opens `/ws/ohlcv`, or any stream on another of its keys, and the other way round.
 
 Opening a stream when the pool is full is refused with this message:
 
 ```
-stream cap exceeded; tier=free cap=1; shared by all of this key's WebSocket, gRPC and OHLCV streams
+stream cap exceeded; tier=free cap=1; shared by this account's keys, WebSocket, gRPC and OHLCV streams
 ```
 
 | Transport | How the refusal arrives |
@@ -189,6 +201,8 @@ stream cap exceeded; tier=free cap=1; shared by all of this key's WebSocket, gRP
 | `/ws/ohlcv` | WebSocket close code `4029` |
 
 A slot is freed as soon as the server sees the stream close. A connection that dies without closing (a dropped NAT mapping, a laptop that went to sleep) is detected by the server, and its slot freed, within about 75 seconds for a WebSocket and about 60 seconds for gRPC. A WebSocket that sends no frame and answers none of our Pings for 75 seconds is closed with code `1011`, so keep your client library answering Pings (most do automatically). Close sockets explicitly when you can, and expect a refusal for up to that long after an unclean drop. A client that reconnects at once can also be refused while its previous connection is being torn down: wait a few seconds, or retry with a short backoff. A refusal means the pool is full, not that the server is busy, so do not retry in a tight loop.
+
+The `wallet_tags` filter is Pro+ only — on lower tiers the filter is silently dropped and the response carries `x-dexploit-tier-locked-filter: wallet_tags` metadata. See [gRPC: SwapStream](/streaming/grpc-swaps) for the full reference.
 
 ### Label a stream
 
@@ -201,7 +215,7 @@ Give each connection a `label` to tell your own clients apart in the dashboard's
 
 A label is 1 to 32 characters from `A-Z a-z 0-9` space `.` `_` `:` `-`. A label that breaks the rule is refused loudly: the WebSocket upgrade fails with HTTP 400, and a gRPC call fails with `INVALID_ARGUMENT`, in both cases with the rule in the message.
 
-A label is **not a secret**. It appears in the query string, so it can show up in logs on your side and ours. Never put a key, a token or personal data in it.
+A label is **not a secret**. Sent in the query string, it can show up in logs on your side and ours. Never put a key, a token or personal data in it.
 
 ### Streams closed from the dashboard
 
@@ -209,12 +223,10 @@ You can close any of your open streams from the dashboard. The stream ends withi
 
 | Transport | How it arrives |
 |---|---|
-| WebSocket | close code **`4002`**, reason `closed by the account owner` |
-| gRPC | status `CANCELLED`, message `closed by the account owner` |
+| WebSocket | close code **`4002`**, reason `closed from dashboard` |
+| gRPC | status `CANCELLED`, message `closed from dashboard` |
 
-The slot is freed, and the client that was closed (the same key, IP address and label) is then refused for 60 seconds, so a client that reconnects on its own does not take the slot straight back. The refusal looks like a full pool on that transport (see [Streaming caps](#streaming-caps)) and its reason reads `reconnect blocked for <n>s by the account owner`. Your other clients, with another IP address or label, are not affected. To stop a client for good, [revoke its key](https://dexploit.dev/dashboard/keys). Do not reconnect in a loop after a `4002` or `CANCELLED` close: it means someone on your account closed that stream on purpose.
-
-The `wallet_tags` filter is Pro+ only — on lower tiers the filter is silently dropped and the response carries `x-dexploit-tier-locked-filter: wallet_tags` metadata. See [gRPC: SwapStream](/streaming/grpc-swaps) for the full reference.
+The slot is freed, and for 60 seconds after you close it, the client that was closed (the same key, IP address and label) is refused, so a client that reconnects on its own does not take the slot straight back. The refusal looks like a full pool on that transport (see [Streaming caps](#streaming-caps)) and its reason reads `closed from the dashboard; this key, IP and label may reconnect in <n>s`. Your other clients, with another IP address or label, are not affected. To stop a client for good, [revoke its key](https://dexploit.dev/dashboard/keys). Do not reconnect in a loop after a `4002` or `CANCELLED` close: it means someone on your account closed that stream on purpose.
 
 ## Stale responses
 
@@ -235,10 +247,11 @@ If a refresh fails or times out, the `/stats/trader` and `/swaps/trader` routes 
 | --- | --- | --- | --- |
 | `UNAUTHORIZED` | 401 | Key missing, malformed, or revoked. | Generate a new key in the dashboard. |
 | `FORBIDDEN` | 403 | Authenticated, but not allowed. | Check your tier; some endpoints require Pro or Enterprise. |
-| `RATE_LIMIT_EXCEEDED` | 429 | Over your tier's per-second limit. | Wait the `Retry-After` seconds (1) and retry. |
+| `RATE_LIMIT_EXCEEDED` | 429 | Over your tier's per-second limit. | Wait the `Retry-After` seconds (1 for this code) and retry. |
 | `MONTHLY_QUOTA_EXCEEDED` | 429 | Free tier: the 10,000-requests-per-month cap is used up. | Wait for the reset time in the response, or upgrade (`upgrade_url`). |
 | `HISTORY_WINDOW_EXCEEDED` | 403 | Free tier: the request names a time older than 14 days. | Use a time on or after `oldest_allowed`, or upgrade (`upgrade_url`). |
-| `RATE_LIMITED` | 429 | The edge's own limits: more than 500 requests per second on one key, or too many attempts on an authentication endpoint. | Back off and retry. On a 429, branch on the status, since both codes mean "slow down". |
+| `RATE_LIMITED` | 429 | The edge's own limits: more than 500 requests per second on one key, or too many attempts on an authentication endpoint. | Back off and retry. Wait the number of seconds in `Retry-After`; do not assume 1, since other 429s can carry much longer values. |
+| `IP_TEMPORARILY_BLOCKED` | 429 | Requests from your IP address matched an abuse pattern at the edge, and the address is blocked for a while (usually 4 hours, up to 24 hours for repeat offenders). | Wait the number of seconds in `Retry-After` (also `error.retry_after`) before retrying; do not retry every second. Check your client is not sending a burst of requests with no API key or an invalid one. |
 | `INVALID_PARAM` | 400 | One of your query params is wrong. | See `error.message`. The most common cause is sending `mint` to `/candles` — use `pair_address`. |
 | `MISSING_PARAM` | 400 | A required param is absent. | Add it. |
 | `NOT_FOUND` | 404 | Resource doesn't exist (e.g., unknown mint or `pair_address`), or no such path under an endpoint's prefix. A path outside the API's routes can be a 404 with an empty body instead. | Verify via [`/api/v1/pairs`](/api-reference). |
