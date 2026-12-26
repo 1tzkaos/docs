@@ -33,9 +33,15 @@ stream.on("data", (swap) => console.log(swap));
 
 Replays swaps after a cursor, then continues with live swaps. The request takes the same `filter` as `StreamLive` and a `cursor`: a Solana `slot` and, optionally, the `signature` of the last swap you received.
 
-With a `signature`, the replay can send swaps from the cursor's slot again, including ones you already have. Without one, it starts at the next slot. Swaps can also repeat where the replay switches to live. Drop duplicates by `signature`, `ix_index` and `pool_address`.
+With a `signature`, the replay continues right after that swap. If that transaction has several swaps matching your filter, also send the last swap's `ix_index` and `pool_address`; without them, all of them are sent again. If no swap in that slot matches the cursor and your filter, the replay sends the whole slot. Without a `signature`, it starts at the next slot.
 
-Set a filter on `tokens`, `traders` or `pools` and keep the gap short. A replay that is too large ends with `RESOURCE_EXHAUSTED`; one that takes too long to read ends with `DEADLINE_EXCEEDED`. A call made while too many replays are running waits, then returns `RESOURCE_EXHAUSTED` with `retry-after` (seconds) and `grpc-retry-pushback-ms` metadata.
+The replay switches to live swaps without a gap or a repeat. The stream can pause at the switch: live swaps are held until the replay has caught up, then sent.
+
+Live swaps are not strictly ordered by slot. If you resume after a live swap and must not miss one that was still on its way, use a slot a few seconds earlier without a `signature`, and drop the swaps you already have by `signature`, `ix_index` and `pool_address`.
+
+`StreamFromCursor` refuses an invalid filter value (a malformed address or signature, or an unknown `dexes` name) with `INVALID_ARGUMENT`.
+
+Set a filter on `tokens`, `traders` or `pools` and keep the gap short. A replay that is too large ends with `RESOURCE_EXHAUSTED`; the message says whether to narrow the filter or to reconnect from the last swap you received. A client that stops reading during the replay also gets `RESOURCE_EXHAUSTED`. If the server cannot read the history in time, the replay ends with `DEADLINE_EXCEEDED`. A call made while too many replays are running waits, then returns `RESOURCE_EXHAUSTED` with `retry-after` (seconds) and `grpc-retry-pushback-ms` metadata.
 
 On Free, a cursor older than 14 days returns `PERMISSION_DENIED`. The trailing metadata carries `error-code` (`HISTORY_WINDOW_EXCEEDED`), `oldest-allowed`, `window-days` and `upgrade-url`.
 
@@ -93,14 +99,7 @@ This matches the REST [tier-locked features](/concepts/quotas-errors#tier-locked
 
 ## Backpressure
 
-Each open stream gets a 1024-event server-side buffer. If a client falls behind by more than 1024 events, the server cancels the stream with:
-
-```
-code: RESOURCE_EXHAUSTED
-message: "client too slow; buffer overflow"
-```
-
-Clients are expected to reconnect. The current scenario where this happens in practice is browser tabs that background for >5 seconds during a busy market window.
+Each open stream has server-side buffers of 1024 events. If they fill up, the server ends the stream with `RESOURCE_EXHAUSTED` and a message starting with `client too slow`. No swap is skipped before that point. To resume, call `StreamFromCursor` with a slot a few seconds earlier than the last swap you received and no `signature`, then drop repeats by `signature`, `ix_index` and `pool_address`.
 
 ## Error codes
 
@@ -109,8 +108,9 @@ Clients are expected to reconnect. The current scenario where this happens in pr
 | `UNAUTHENTICATED` | Missing/invalid api_key in metadata. |
 | `RESOURCE_EXHAUSTED` | Stream cap exceeded, slow client, or a `StreamFromCursor` replay that is too large or refused because too many are running. |
 | `PERMISSION_DENIED` | Free plan: the `StreamFromCursor` cursor is older than 14 days. |
-| `INVALID_ARGUMENT` | Missing or malformed cursor, or an invalid filter. |
-| `DEADLINE_EXCEEDED` | A `StreamFromCursor` replay took too long to read. Narrow the filter. |
+| `INVALID_ARGUMENT` | Missing or malformed cursor, `ix_index` or `pool_address` without a `signature`, or an invalid filter. |
+| `DEADLINE_EXCEEDED` | The server could not read the history for a `StreamFromCursor` replay in time. Narrow the filter. |
+| `UNAVAILABLE` | `StreamFromCursor`: swap history is behind the live feed. Resume from a slot a few seconds earlier and drop the swaps you already have. |
 | `INTERNAL` | Server-side bug. Retry; report if persistent. |
 
 ## Compared to WebSocket `/ws/swaps`
