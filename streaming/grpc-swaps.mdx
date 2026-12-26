@@ -10,6 +10,7 @@ The `dexploit.v1.SwapStream` gRPC service delivers Solana DEX swaps in real time
 - Host: `grpc.dexploit.dev:443` (TLS)
 - Service: `dexploit.v1.SwapStream`
 - Auth: `x-api-key` metadata header (or `authorization: Bearer …`)
+- Label (optional): `x-dexploit-label` metadata, 1 to 32 characters of `A-Z a-z 0-9 . _ : -` and space. It names the stream in the dashboard's Open streams page and is not a secret. See [Label a stream](/concepts/quotas-errors#label-a-stream).
 - Proto: [`swap_stream.proto`](https://github.com/DexploitV1/Dexploit-Examples/blob/main/grpc/typescript/swaps-stream/proto/swap_stream.proto)
 
 ## RPCs
@@ -106,9 +107,10 @@ Each open stream has server-side buffers of 1024 events. If they fill up, the se
 | Code | When |
 |---|---|
 | `UNAUTHENTICATED` | Missing/invalid api_key in metadata. |
-| `RESOURCE_EXHAUSTED` | Stream cap exceeded, slow client, or a `StreamFromCursor` replay that is too large or refused because too many are running. |
+| `RESOURCE_EXHAUSTED` | Stream cap exceeded, slow client, a `StreamFromCursor` replay that is too large or refused because too many are running, or the client was closed from the dashboard less than 60 seconds ago (`closed from the dashboard; this key, IP and label may reconnect in <n>s`). |
+| `CANCELLED` | The account owner closed this stream from the dashboard (`closed from dashboard`). |
 | `PERMISSION_DENIED` | Free plan: the `StreamFromCursor` cursor is older than 14 days. |
-| `INVALID_ARGUMENT` | Missing or malformed cursor, `ix_index` or `pool_address` without a `signature`, or an invalid filter. |
+| `INVALID_ARGUMENT` | Missing or malformed cursor, `ix_index` or `pool_address` without a `signature`, an invalid filter, or `x-dexploit-label` metadata that is not 1 to 32 characters of `A-Z a-z 0-9 . _ : -` and space. |
 | `DEADLINE_EXCEEDED` | The server could not read the history for a `StreamFromCursor` replay in time. Narrow the filter. |
 | `UNAVAILABLE` | `StreamFromCursor`: swap history is behind the live feed. Resume from a slot a few seconds earlier and drop the swaps you already have. |
 | `INTERNAL` | Server-side bug. Retry; report if persistent. |

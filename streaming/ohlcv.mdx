@@ -23,6 +23,8 @@ Authorization: Bearer ohlcv_live_sk_<your_key>
 wss://ws.dexploit.dev/ws/ohlcv?api_key=ohlcv_live_sk_<your_key>
 ```
 
+Label a connection with `?label=bot-eu-1` or the header `X-Dexploit-Label` to tell your clients apart in the dashboard (optional; 1 to 32 characters of `A-Z a-z 0-9 . _ : -` and space; not a secret). A stream closed from the dashboard ends with code **`4002`**. See [Label a stream](/concepts/quotas-errors#label-a-stream).
+
 ## Subscribe
 
 After the connection is up the server sends a hello frame:
