@@ -3,6 +3,10 @@ title: "Changelog"
 description: "Changes to the Dexploit API that affect your client, newest first."
 ---
 
+<Update label="2026-12-26" description="Changed: gRPC exchange names and slow clients">
+- gRPC live streams now use the same exchange names as the REST API, for example `raydium_clmm`. If a client falls too far behind, the stream ends with `RESOURCE_EXHAUSTED` and a point to resume from, so no trades are missed silently.
+</Update>
+
 <Update label="2026-12-24" description="Changed: the Free 14-day history window covers wallet PnL and KOL">
 - On Free, a `before`, `from`, `to`, `date` or chart `window` older than 14 days on the wallet PnL and KOL routes returns `403 HISTORY_WINDOW_EXCEEDED`. A UTC day counts from its midnight, so the earliest day you can name is 13 days before today.
 - A request that names no time gets the last 14 days only on trade history, the daily PnL series and charts, closed positions, first buyers and the KOL calendar. Whole-life totals are unchanged.
