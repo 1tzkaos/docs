@@ -65,6 +65,8 @@ After your `subscribe` you receive:
 
 Then `swap` messages flow as trades happen. The `message` text is informational — match on `type`.
 
+Swaps also arrive from the moment you connect, before your filter is set. Ignore them until the second `subscribed` message.
+
 ### Supported filters
 
 All filters are optional and combine as AND. Set to `null` or omit to disable.
@@ -397,6 +399,9 @@ function connect() {
     headers: { Authorization: `Bearer ${API_KEY}` }
   });
 
+  // Swaps from other pools arrive until the second 'subscribed' message: then the filter is on
+  let acks = 0;
+
   ws.on('open', () => {
     ws.send(JSON.stringify({
       type: 'subscribe',
@@ -408,9 +413,11 @@ function connect() {
     const msg = JSON.parse(raw.toString());
     switch (msg.type) {
       case 'subscribed':
+        acks++;
         console.log('subscribed:', msg.message);
         break;
       case 'swap': {
+        if (acks < 2) break;
         backoff = 1000; // reset only once data arrives: a refused client is also "opened" first
         const sol = msg.sol_amount; // whole SOL: do not divide by 1e9
         const tok = Number(msg.token_amount_atomic) / Math.pow(10, msg.quote_decimals ?? 6);
