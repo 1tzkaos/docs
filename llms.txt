@@ -129,6 +129,7 @@ Cost-basis PnL. `pnl_mode=raw|strict|adjusted` (default adjusted). All `*_sol` a
 - [WebSocket: OHLCV](https://docs.dexploit.dev/streaming/ohlcv): live candle updates
 - [gRPC: PriceStream](https://docs.dexploit.dev/streaming/grpc): `dexploit.v1.PriceStream/Subscribe`, trades with prices
 - [gRPC: SwapStream](https://docs.dexploit.dev/streaming/grpc-swaps): `dexploit.v1.SwapStream/StreamLive`, full swaps with filters and replay
+- [Webhooks](https://docs.dexploit.dev/streaming/webhooks): signed requests at your own URL for wallet trades, graduations, price levels and large swaps
 
 ## Optional
 - [GraphQL](https://docs.dexploit.dev/api-reference/graphql)

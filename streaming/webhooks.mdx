@@ -1,0 +1,132 @@
+---
+title: "Webhooks"
+description: "Get a signed request at your own URL when a wallet trades, a token graduates, a price crosses your level or a large swap happens."
+---
+
+Dexploit posts an event to your URL when something you follow happens. Create webhooks in the [dashboard](https://dexploit.dev/dashboard/webhooks), under Webhooks. Every plan includes them.
+
+## Events
+
+One webhook sends one kind of event.
+
+| Event | When | Filter |
+|---|---|---|
+| `wallet.trade` | A wallet you list buys or sells | `wallets`, optional `side` (`buy` or `sell`), optional `min_usd` |
+| `token.graduated` | A token leaves its launch curve for a pool | optional `venues`: `pumpfun`, `meteora_dbc`. Without it, both |
+| `price.crossed` | A token's price passes a level you set | `levels`: `mint`, `direction` (`above` or `below`), `price_usd`. Up to 10 levels for each token |
+| `swap.large` | A swap is worth at least `min_usd` | `min_usd`, optional `mints`. The lowest `min_usd` is 1,000 with `mints` and 10,000 for every token |
+
+`webhook.test` is what the Send test button sends. Its `data` is `webhook_id`, `event` (the webhook's event type) and `message`. You can send 5 test events a minute.
+
+Events come from confirmed trades. A transaction with several swaps gives one event per swap.
+
+## The request
+
+A `POST` with a JSON body:
+
+```json
+{
+  "id": "evt_0123456789abcdef0123456789abcdef",
+  "type": "wallet.trade",
+  "timestamp": "2026-01-01T00:00:01.250Z",
+  "data": {
+    "signature": "…",
+    "slot": 390000000,
+    "timestamp": 1767225600,
+    "leg_index": 0,
+    "dex": "pumpswap",
+    "pool_address": "…",
+    "wallet": "…",
+    "token_mint": "…",
+    "side": "buy",
+    "amount_sol": 2.0,
+    "amount_lamports": 2000000000,
+    "token_amount_ui": 1000.0,
+    "token_amount_atomic": "1000000000",
+    "quote_mint": null,
+    "quote_amount_ui": null,
+    "quote_amount_atomic": null,
+    "price_sol": 0.002,
+    "price_usd": 0.3,
+    "value_usd": 300.0
+  }
+}
+```
+
+The `id` and `type` identify the event, and `timestamp` is when we made the message. In `data`, `timestamp` is the time of the trade in Unix seconds. A value we do not know is `null`, never 0.
+
+- `swap.large` has the same `data` as `wallet.trade`.
+- `price.crossed` has it too, plus `direction` and `level_price_usd`. Its `price_sol` and `price_usd` are the token's price after the trade that passed your level.
+- `quote_mint`, `quote_amount_ui` and `quote_amount_atomic` say what was paid or received when the pool does not trade against SOL. The SOL and USD values are `null` when that other token has no known price, and such a swap never matches a `min_usd`.
+- `token.graduated` has `token_mint`, `timestamp`, `from_dex`, `from_pool`, `to_dex` and `to_pool`. `from_pool` can be `null`.
+
+The headers are `content-type: application/json` and the three below. Answer with any 2xx status within 10 seconds. Do slow work after you answer. We do not follow redirects or read your response body.
+
+## Check the signature
+
+Requests follow [Standard Webhooks](https://www.standardwebhooks.com), so its libraries work with your `whsec_` secret. Each request has the headers `webhook-id`, `webhook-timestamp` and `webhook-signature`. Check the raw body, before any JSON parsing.
+
+```ts
+import { createHmac, timingSafeEqual } from "node:crypto"
+
+export function isFromDexploit(secret: string, headers: Record<string, string | undefined>, rawBody: string): boolean {
+  const id = headers["webhook-id"] ?? ""
+  const timestamp = headers["webhook-timestamp"] ?? ""
+  if (!(Math.abs(Date.now() / 1000 - Number(timestamp)) <= 300)) return false
+  const key = Buffer.from(secret.replace(/^whsec_/, ""), "base64")
+  const expected = createHmac("sha256", key).update(`${id}.${timestamp}.${rawBody}`).digest()
+  return (headers["webhook-signature"] ?? "").split(" ").some((part) => {
+    const [version, value] = part.split(",")
+    const given = Buffer.from(value ?? "", "base64")
+    return version === "v1" && given.length === expected.length && timingSafeEqual(given, expected)
+  })
+}
+```
+
+```python
+import base64, hashlib, hmac, time
+
+def is_from_dexploit(secret: str, headers, raw_body: bytes) -> bool:
+    msg_id = headers.get("webhook-id", "")
+    timestamp = headers.get("webhook-timestamp", "")
+    if not timestamp.isdigit() or abs(time.time() - int(timestamp)) > 300:
+        return False
+    key = base64.b64decode(secret.removeprefix("whsec_"))
+    signed = f"{msg_id}.{timestamp}.".encode() + raw_body
+    expected = "v1," + base64.b64encode(hmac.new(key, signed, hashlib.sha256).digest()).decode()
+    given = headers.get("webhook-signature", "").split(" ")
+    return any(hmac.compare_digest(expected.encode(), part.encode()) for part in given)
+```
+
+You see the secret once, when you create the webhook or make a new one. After you make a new one, requests carry a signature for both secrets for 24 hours, so you have time to change it on your server.
+
+## Retries and repeats
+
+- Any other status, or no answer, is a failure. We try up to 8 times over about 21 hours: after 10 seconds, 1 minute, 5 minutes, 30 minutes, 2 hours, 6 hours and 12 hours, each wait up to a tenth longer.
+- The same event can arrive more than once. Its `id` stays the same: store it and skip repeats.
+- Events can arrive out of order. Use `slot` and `timestamp` in `data`.
+- Events that happen while our service restarts are sent after it, late. After an outage of more than 6 hours, events can be missing. If you need every trade, check against the REST API.
+- `price.crossed` needs one price to compare with, so the first trade it sees never fires. After it fires, the price must move back past the level by 1%, and 5 minutes must pass, before it fires again. Trades under $1 are ignored, and so are trades on venues whose trades do not set a price.
+- We turn a webhook off after at least 8 failed attempts in a row over 20 hours or more, or at once when your server answers `410 Gone`. Events still waiting are canceled. Turn it on again in the dashboard.
+
+## Your URL
+
+It must be `https`, on port 443, with a public host name, and at most 2,048 characters. We refuse IP addresses, names that lead to a private address, a user name or password in the URL, and a `#` part.
+
+## Limits
+
+| | Starter | Developer | Pro | Enterprise |
+|---|---|---|---|---|
+| Webhooks | 1 | 5 | 20 | Custom |
+| Events a day | 100 | 10,000 | 100,000 | Custom |
+| Wallets or tokens watched, in total | 3 | 50 | 250 | Custom |
+
+- Wallets and tokens count in total, across all your webhooks that are on. The same wallet on two webhooks counts twice. A token with several price levels in one webhook counts once.
+- A webhook for large swaps of any token, or for graduations, names no wallet or token and counts as 0.
+- The day starts at 00:00 UTC. Events over the daily limit are skipped, not delayed. The dashboard shows how many you missed. Test events count too.
+- One webhook gets at most 100 events a second. Up to 500 (Starter), 1,000 (Developer) or 2,000 (Pro) events can wait for one webhook. More than that are not sent.
+- If you move to a smaller plan, your oldest webhooks that fit stay on. The rest are paused, not deleted, and start again when there is room.
+
+## Delivery log
+
+Deliveries in the dashboard shows the last 3 days: status, attempts, your server's status code, the time it took and the payload.

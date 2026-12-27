@@ -68,7 +68,8 @@
               "streaming/ohlcv",
               "streaming/grpc",
               "streaming/grpc-swaps",
-              "streaming/reconnect-backpressure"
+              "streaming/reconnect-backpressure",
+              "streaming/webhooks"
             ]
           },
           {
