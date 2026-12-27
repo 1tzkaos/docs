@@ -2567,10 +2567,18 @@
             "type": "object",
             "properties": {
               "sniper": {
-                "type": "integer"
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "description": "`null` when `tag_status.sniper` is not `ok`."
               },
               "insider": {
-                "type": "integer"
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "description": "`null` when `tag_status.insider` is not `ok`."
               },
               "dev": {
                 "type": "integer"
@@ -2588,9 +2596,46 @@
                 "type": "integer"
               },
               "bundler": {
-                "type": "integer"
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "description": "`null` when `tag_status.bundler` is not `ok`."
               }
             }
+          },
+          "tag_status": {
+            "type": "object",
+            "description": "Says whether `sniper`, `insider` and `bundler` could be checked.\n\n- `ok`: checked. The count is the answer, and 0 means none.\n- `computing`: the token is new and the check has not had time to run. Try again shortly.\n- `untagged`: not checked yet. It may stay this way.\n- `unknown` (only `sniper` and `bundler`): we cannot tell who bought first, for example because the token launched before our data starts.\n- `launch_unobserved` (only `insider`): we do not have the token's launch.\n- `unavailable`: we could not get the answer. Try again later.",
+            "properties": {
+              "sniper": {
+                "$ref": "#/components/schemas/TagStatus"
+              },
+              "insider": {
+                "$ref": "#/components/schemas/TagStatus"
+              },
+              "bundler": {
+                "$ref": "#/components/schemas/TagStatus"
+              }
+            }
+          }
+        },
+        "example": {
+          "mint": "8cZh55ekPcXVvQFBwGm78TQYX7oAFhZmcFQPWd95pump",
+          "counts": {
+            "smart_money": 2,
+            "kol": 0,
+            "sniper": 0,
+            "insider": null,
+            "dev": 1,
+            "fresh": 14,
+            "whale": 3,
+            "bundler": 0
+          },
+          "tag_status": {
+            "sniper": "ok",
+            "insider": "untagged",
+            "bundler": "ok"
           }
         }
       },
@@ -9480,7 +9525,7 @@
     "/tokens/{mint}/wallet-tag-counts": {
       "get": {
         "summary": "Per-tag count of holders for a token",
-        "description": "Counts the wallets that hold this token now, by tag. The tags are explained in [Wallet tags](/concepts/actor-charts#what-the-tags-mean).\n\nA `0` for `sniper`, `insider` or `bundler` can also mean that the token has not been checked. [`GET /tokens/{mint}/snipers`](/api-reference/tokens/snipers-holding-this-mint), [`/insiders`](/api-reference/tokens/insiders-holding-this-mint) and [`/bundlers`](/api-reference/tokens/bundler-wallets-for-a-mint) tell you which, in `tag_status`.",
+        "description": "Counts the wallets that hold this token now, by tag. The tags are explained in [Wallet tags](/concepts/actor-charts#what-the-tags-mean).\n\n`sniper`, `insider` and `bundler` can be `null`. `null` means the count is not known. It does not mean 0. `tag_status` says why, for each of the three.",
         "operationId": "getTokenWalletTagCounts",
         "tags": [
           "Wallet intel"

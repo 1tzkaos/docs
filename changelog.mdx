@@ -3,6 +3,10 @@ title: "Changelog"
 description: "Changes to the Dexploit API that affect your client, newest first."
 ---
 
+<Update label="2026-12-27" description="Fixed: wallet tag counts that were not checked">
+`GET /tokens/{mint}/wallet-tag-counts` now returns `null`, not 0 or a wrong number, when `sniper`, `insider` or `bundler` could not be checked, and the new `tag_status` field says why.
+</Update>
+
 <Update label="2026-12-27" description="Corrected: units and null values in the docs">
 We checked the docs against the live API and corrected them. The API itself did not change.
 - On the sniper, insider and bundler lists and charts, `null` means not known. It does not mean 0. `tag_status` tells you why.
