@@ -399,6 +399,14 @@ Fix a missing or refused key before you try again: many requests without a valid
 # changelog
 
 
+<Update label="2026-12-27" description="Changed: /ws/swaps waits for your first message">
+After you connect to `/ws/swaps`, we send no swaps until your first `subscribe` or `join` is applied, so you no longer get swaps from before your filter. Send it within 2 seconds of connecting. If you send neither, you get every swap after 2 seconds, starting with those since you connected.
+</Update>
+
+<Update label="2026-12-27" description="Fixed: wallet tag counts that were not checked">
+`GET /tokens/{mint}/wallet-tag-counts` now returns `null`, not 0 or a wrong number, when `sniper`, `insider` or `bundler` could not be checked, and the new `tag_status` field says why.
+</Update>
+
 <Update label="2026-12-27" description="Added: webhooks">
 Webhooks: get a signed request at your own URL when a wallet trades, a token graduates, a price crosses your level or a large swap happens. Create one in the dashboard under Webhooks.
 </Update>
@@ -2661,7 +2669,7 @@ Actor charts show how the holders of a token change over time: how many there ar
 
 On the sniper, insider and bundler lists and in the charts, a count can be `null`. That means the token has not been checked yet, or cannot be; it does not mean 0. `tag_status` says which: see [`GET /tokens/{mint}/snipers`](/api-reference/tokens/snipers-holding-this-mint) for its values.
 
-[`GET /tokens/{mint}/wallet-tag-counts`](/api-reference/wallet-intel/per-tag-count-of-holders-for-a-token) has no `tag_status`. There, a `0` for `sniper`, `insider` or `bundler` can also mean that the token has not been checked.
+[`GET /tokens/{mint}/wallet-tag-counts`](/api-reference/wallet-intel/per-tag-count-of-holders-for-a-token) works the same way: a `sniper`, `insider` or `bundler` count can be `null`, and `tag_status` says why.
 
 ## Combined endpoint
 
@@ -2826,7 +2834,7 @@ After your `subscribe` you receive:
 
 Then `swap` messages flow as trades happen. The `message` text is informational — match on `type`.
 
-Swaps also arrive from the moment you connect, before your filter is set. Ignore them until the second `subscribed` message.
+Send your first message within 2 seconds of connecting. After that, the unfiltered stream starts.
 
 ### Supported filters
 
