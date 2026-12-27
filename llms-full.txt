@@ -399,6 +399,10 @@ Fix a missing or refused key before you try again: many requests without a valid
 # changelog
 
 
+<Update label="2026-12-28" description="Fixed: token age in search and screener">
+`age_hours` on `/search` and `/screener` is now the time since the token launched. Until now it was never much more than 48, whatever the token's real age. It is `null` when the launch time is not known. Filters on `age_hours` leave such tokens out, and sorting puts them last. If your code expects a number, handle `null`.
+</Update>
+
 <Update label="2026-12-27" description="Changed: /ws/swaps waits for your first message">
 After you connect to `/ws/swaps`, we send no swaps until your first `subscribe` or `join` is applied, so you no longer get swaps from before your filter. Send it within 2 seconds of connecting. If you send neither, you get every swap after 2 seconds, starting with those since you connected.
 </Update>

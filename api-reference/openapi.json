@@ -4435,7 +4435,8 @@
             "type": [
               "number",
               "null"
-            ]
+            ],
+            "description": "Hours since the token launched. `null` when the launch time is not known. Filters on `age_hours` leave such tokens out; sorting puts them last."
           },
           "change_pct": {
             "type": [
