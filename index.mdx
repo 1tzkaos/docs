@@ -1,9 +1,9 @@
 ---
 title: "Welcome"
-description: "Real-time and historical Solana DEX data — swap streams plus swap-event-derived OHLCV."
+description: "Real-time and historical Solana DEX data: live swap streams, OHLCV candles, token and wallet data."
 ---
 
-Dexploit gives you two things: a live stream of every swap on the Solana DEXs we track, and accurate OHLCV candles built from those swaps as they happen. No account-state polling, no filler bars for silent intervals, no separate price oracle.
+Dexploit gives you Solana DEX data over REST, WebSocket, gRPC and GraphQL: live swaps from [10 DEX programs](/concepts/coverage), OHLCV candles built from those swaps, and data on tokens, holders and wallets.
 
 ## Get started
 
@@ -12,7 +12,7 @@ Dexploit gives you two things: a live stream of every swap on the Solana DEXs we
     Start from a token mint and fetch your first candles.
   </Card>
   <Card title="Concepts: Pairs vs tokens" icon="graduation-cap" href="/concepts/pairs-vs-tokens">
-    The one thing to internalize before you write any code.
+    When to pass a token mint, and when to pass a pool address.
   </Card>
   <Card title="Authentication" icon="key" href="/authentication">
     API keys, headers, and tier limits.
@@ -24,11 +24,11 @@ Dexploit gives you two things: a live stream of every swap on the Solana DEXs we
 | Plan | Price | Suited for |
 | --- | --- | --- |
 | Free | $0 | Hobby projects, evaluation. 10 requests/s, 10,000 requests/month, 14 days of history. |
-| Developer | $50/mo | Solo devs and prototypes. 100 requests/s. |
-| Pro | $199/mo | Production apps. Higher quotas. |
-| Enterprise | Custom | High-volume + custom SLAs. |
+| Developer | $50/mo | Solo devs and prototypes. 100 requests/s, no monthly limit, full history. |
+| Pro | $199/mo | Production apps. 500 requests/s, 50 streams at once. |
+| Enterprise | Custom | High volume and custom SLAs. |
 
-See the full quota and rate-limit table on the [Authentication page](/authentication).
+See [Quotas & errors](/concepts/quotas-errors) for every limit.
 
 ## What's next
 

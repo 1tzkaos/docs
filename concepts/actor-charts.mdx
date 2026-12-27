@@ -1,47 +1,77 @@
 ---
-title: "Actor charts"
-description: "Time-series of holder count, snipers, insiders, and dev holdings — one combined call or four single-series endpoints."
+title: "Actor charts and wallet tags"
+description: "What the sniper, bundler, insider, whale and smart money tags mean, and how to chart them and the holder count of a token over time."
 ---
 
-Actor charts show how a token's holder base and risk actors evolve over time. You can track whether the sniper count is climbing after launch, whether insiders have exited, or how concentrated the developer's position is hour by hour.
+Actor charts show how the holders of a token change over time: how many there are, how many are snipers, insiders or bundlers, and how much the creator still holds.
 
-## Combined endpoint (recommended)
+## What the tags mean
 
-`GET /tokens/{mint}/actor-chart?series=holders,snipers,insiders,dev&resolution=1h` returns wide rows — one object per timestamp with all requested series as keys. One call replaces four separate chart requests.
+| Tag | A wallet that |
+| --- | --- |
+| `sniper` | bought the token within 30 slots (about 12 seconds) of its creation, and is not the creator or a bundler |
+| `bundler` | bought the token in the same slot it was created in, and is not the creator |
+| `insider` | holds the token but never bought it on a DEX, for example because it received it in a transfer |
+| `dev` | created the token |
+| `smart_money` | in the last 30 days made at least 20 trades and took out at least 5 SOL more than it put in |
+| `whale` | holds more than about $50,000 in SOL and USDC (we check only the most active wallets) |
+| `fresh` | made its first swap in the last 24 hours |
+| `kol` | belongs to a known influencer |
+| `exchange` | belongs to a centralized exchange |
+| `bot` | made at least 200 swaps, or traded at least 50 tokens, in each of 3 or more of the last 24 hours |
+| `arbitrage` | often buys a token on one DEX and soon sells it on another at a profit |
+| `mev` | often buys and sells around another wallet's trade in the same slot |
+
+`sniper`, `bundler`, `insider` and `dev` are per token. The others describe the wallet itself.
+
+On the sniper, insider and bundler lists and in the charts, a count can be `null`. That means the token has not been checked yet, or cannot be; it does not mean 0. `tag_status` says which: see [`GET /tokens/{mint}/snipers`](/api-reference/tokens/snipers-holding-this-mint) for its values.
+
+[`GET /tokens/{mint}/wallet-tag-counts`](/api-reference/wallet-intel/per-tag-count-of-holders-for-a-token) has no `tag_status`. There, a `0` for `sniper`, `insider` or `bundler` can also mean that the token has not been checked.
+
+## Combined endpoint
+
+`GET /tokens/{mint}/actor-chart?series=holders,snipers,insiders,dev&resolution=1h` returns one row per timestamp, with every series you asked for.
 
 ```json
 {
   "results": [
-    {"ts_ms": 1779912000000, "holders": 1200, "snipers": 8, "insiders": 45, "dev_held_pct": 0.05},
-    {"ts_ms": 1779915600000, "holders": 1215, "snipers": 8, "insiders": 47, "dev_held_pct": 0.05}
+    {"ts_ms": 1779912000000, "holders": 1200, "snipers": 8, "insiders": 45, "dev_held_pct": 5.0},
+    {"ts_ms": 1779915600000, "holders": 1215, "snipers": 8, "insiders": 47, "dev_held_pct": 5.0}
   ],
   "computed_at": 1779916000000
 }
 ```
 
-`?series=` is a comma-separated subset (default: all four). The `dev` series is returned as the key `dev_held_pct` — a 0.0–1.0 fraction of supply held by the deployer.
+`series` is a comma-separated list. The default is all four. `dev` comes back as `dev_held_pct`: the share of supply the creator holds, as a percentage from 0 to 100. `holders` and `dev_held_pct` are `null` when we did not have the full list of holders at that time. There is no bundler series here; use the endpoint below.
 
 ## Single-series endpoints
 
-Use these when you only need one dimension or want to fan out to multiple chart widgets independently:
+Each returns one series:
 
-- `GET /holders/chart/{token}` — distinct holder count
-- `GET /snipers/chart/{token}` — sniper wallet count
-- `GET /insiders/chart/{token}` — insider wallet count
-- `GET /bundlers/chart/{token}` — bundler wallet count
+- [`GET /holders/chart/{token}`](/api-reference/time-series-charts/holder-count-time-series-for-a-token): distinct holder count
+- [`GET /snipers/chart/{token}`](/api-reference/time-series-charts/sniper-count-time-series-for-a-token): sniper wallet count
+- [`GET /insiders/chart/{token}`](/api-reference/time-series-charts/insider-count-time-series-for-a-token): insider wallet count
+- [`GET /bundlers/chart/{token}`](/api-reference/time-series-charts/bundler-count-time-series-for-a-token): bundler wallet count
 
-Each returns `{ "results": [{"ts_ms": <ms>, "value": <number>}], "computed_at": <ms> }`. On the snipers, insiders and bundlers charts a `value` is `null` where the mint had not been tagged yet when that bucket was computed; `tag_status` and a `coverage_note` say so, and `null` is not a count of 0.
+```json
+{
+  "results": [{ "ts_ms": 1779912000000, "value": 1200 }],
+  "computed_at": 1779916000000
+}
+```
+
+On the snipers, insiders and bundlers charts a `value` can be `null`, with a `tag_status` and a `coverage_note` that say why. Hours before 2026-11-24 14:24 UTC are always `null` on these three.
 
 ## Resolution and downsampling
 
-`?resolution=1h|6h|1d` (default `1h`). At `6h` and `1d` the value for each bucket is the **last reading in that bucket** — these are point-in-time counts, not flows, so summing them would be meaningless.
+`?resolution=1h|6h|1d` (default `1h`). At `6h` and `1d` each bucket holds the last reading in it. Do not add buckets together.
 
 ## Freshness and gaps
 
 Values are refreshed about every 15 minutes, and up to 1 hour for tokens with 10,000 or more holders. `computed_at` tells you when the reading was computed.
 
-A mint that doesn't trade for several hours will have gaps in its chart for the quiet hours — holder counts and actor counts don't change when nothing trades. This is correct behavior, not a bug. **Forward-fill the last known value** for display purposes.
+There is no row for an hour in which the token did not trade. Carry the last value forward when you draw the chart.
 
 ## Coverage
 
-Charts start on 2026-05-28; there is no data before that date. Empty results arrive with a `coverage_note` explaining this. See [Data coverage](/concepts/coverage#actor-charts).
+Charts start on 2026-05-28; there is no data before that date. An empty answer carries a `coverage_note`.

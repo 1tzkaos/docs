@@ -1,6 +1,6 @@
 ---
 title: "gRPC: SwapStream"
-description: "Typed, streaming swap feed at grpc.dexploit.dev. Real-time UnifiedSwap events with rich server-side filtering."
+description: "Stream live Solana DEX swaps over gRPC, filtered by token, wallet, pool, DEX, size or side, and replay missed swaps from a cursor."
 ---
 
 The `dexploit.v1.SwapStream` gRPC service delivers Solana DEX swaps in real time, filtered server-side. Use it when you want typed clients + flow control without parsing raw transactions.
@@ -67,13 +67,13 @@ The old `token_amount` and `price_per_token` fields (and their field numbers 11,
 | `tokens` | `repeated string` | Mint addresses (base58). Empty list = all. |
 | `traders` | `repeated string` | Wallet addresses. |
 | `pools` | `repeated string` | Pool/curve addresses. |
-| `dexes` | `repeated string` | `"pumpfun"|"pumpswap"|"raydium_clmm"|...` |
+| `dexes` | `repeated string` | `"pumpfun"`, `"pumpswap"`, `"raydium_clmm"`, ... |
 | `min_lamports` / `max_lamports` | `optional uint64` | Lamports (field numbers 12 and 13). |
 | `min_sol` / `max_sol` | `optional double` | Whole SOL (field numbers 14 and 15). A value of 1,000,000 or more is refused: it is lamports. |
-| `min_token_amount` / `max_token_amount` | `optional uint64` | Raw token units (legacy). |
+| `min_token_amount` / `max_token_amount` | `optional uint64` | The token's atomic units. |
 | `is_buy` | `optional bool` | `true` = buys only; `false` = sells only. |
-| `signature` | `optional string` | Exact-match (debugging). |
-| `wallet_tags` | `repeated string` | **Pro+ only**: `"smart_money"|"sniper"|"whale"|"insider"`. On lower tiers this filter is silently ignored (see below). |
+| `signature` | `optional string` | Exact match. |
+| `wallet_tags` | `repeated string` | **Pro+ only**: `"smart_money"`, `"sniper"`, `"whale"`, `"insider"`. On lower tiers this filter is silently ignored (see below). |
 
 The old lamports-valued `min_sol` / `max_sol` (field numbers 5 and 6) are removed and reserved. A client built from the old proto that still sets them has **no size filter**: the server ignores those fields. Regenerate from the new proto and set `min_lamports` or `min_sol`.
 
@@ -86,17 +86,15 @@ The old lamports-valued `min_sol` / `max_sol` (field numbers 5 and 6) are remove
 | Pro | 50 | allowed |
 | Enterprise | unlimited | allowed |
 
-The cap is one pool per account, shared by all of its API keys and by `PriceStream`, the `/ws` and `/ws/swaps` WebSockets and `/ws/ohlcv` (see [Streaming caps](/concepts/quotas-errors#streaming-caps)). The pool is shared across all streaming servers. A stream past the cap returns `RESOURCE_EXHAUSTED` with `stream cap exceeded; tier=developer cap=10; shared by this account's keys, WebSocket, gRPC and OHLCV streams`.
+The cap is one pool per account, shared by all of its API keys and by `PriceStream`, the `/ws` and `/ws/swaps` WebSockets and `/ws/ohlcv` (see [Streaming caps](/concepts/quotas-errors#streaming-caps)). A stream past the cap returns `RESOURCE_EXHAUSTED` with `stream cap exceeded; tier=developer cap=10; shared by this account's keys, WebSocket, gRPC and OHLCV streams`.
 
-### `wallet_tags` tier gating
+### Wallet tag filter by plan
 
-If a Free/Developer caller passes a non-empty `wallet_tags` filter, the server **silently drops the tag filter** and proceeds with the rest of the filter. The response carries an initial metadata header:
+If a Free/Developer caller passes a non-empty `wallet_tags` filter, the server ignores that filter and applies the rest. The initial metadata says so:
 
 ```
 x-dexploit-tier-locked-filter: wallet_tags
 ```
-
-This matches the REST [tier-locked features](/concepts/quotas-errors#tier-locked-features) posture — same response shape for paid + locked, with a clear upgrade signal.
 
 ## Backpressure
 
@@ -113,7 +111,7 @@ Each open stream has server-side buffers of 1024 events. If they fill up, the se
 | `INVALID_ARGUMENT` | Missing or malformed cursor, `ix_index` or `pool_address` without a `signature`, an invalid filter, or `x-dexploit-label` metadata that is not 1 to 32 characters of `A-Z a-z 0-9 . _ : -` and space. |
 | `DEADLINE_EXCEEDED` | The server could not read the history for a `StreamFromCursor` replay in time. Narrow the filter. |
 | `UNAVAILABLE` | `StreamFromCursor`: swap history is behind the live feed. Resume from a slot a few seconds earlier and drop the swaps you already have. |
-| `INTERNAL` | Server-side bug. Retry; report if persistent. |
+| `INTERNAL` | An error on our side. Retry. If it goes on, [contact support](https://www.dexploit.dev/contact). |
 
 ## Compared to WebSocket `/ws/swaps`
 
@@ -121,7 +119,7 @@ Each open stream has server-side buffers of 1024 events. If they fill up, the se
 |---|---|---|
 | Transport | WSS over HTTPS | HTTP/2 (TLS) |
 | Schema | JSON | Protobuf (typed) |
-| Filter set | 7 fields | 11 fields (incl. `signature` + `wallet_tags`) |
+| Filter set | tokens, traders, pools, venues, SOL size, side | the same, plus token amount, `signature` and `wallet_tags` |
 | Backpressure | client-driven (browser-friendly) | server-bounded queue (1024 events) |
 | Flow control | none | HTTP/2 native |
 | Tier-gated filters | n/a | `wallet_tags` (Pro+) |

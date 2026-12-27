@@ -1,143 +1,64 @@
 ---
 title: "Data coverage"
-description: "What's in our index, when it started, and where the gaps are."
+description: "Which Solana DEXs Dexploit covers, when the data starts, how long it is kept, and which hours are missing."
 ---
 
 import WhichPriceField from '/snippets/which-price-field.mdx';
 import DataGaps from '/snippets/data-gaps.mdx';
 
-Different parts of the index start on different dates, and some hours are missing
-outright. Both are measured below rather than asserted: the tables in the next two
-sections are generated from the live index by a script. They are a snapshot, not a live
-view. This snapshot was generated on 2026-09-10 and nothing refreshes it between runs, so
-a window may have been filled, or a new one opened, since then. Endpoints that depend on
-creator data (started 2026-05-26) or on actor-chart history (started 2026-05-28) also return a
-`coverage_note` field when results are empty.
+Different kinds of data start on different dates, and some hours are missing. An empty answer from an endpoint that depends on a start date carries a `coverage_note`.
 
 <DataGaps />
 
 ## Supported venues
 
-Dexploit indexes swaps from **10 Solana DEX programs**. Each swap carries a `dex`
-field — an integer ID (`1`–`10`) on the raw `/swaps` surface, the canonical
-lower-snake string everywhere else. The authoritative, always-current list is
-`GET /api/v1/protocols`.
+Dexploit covers **10 Solana DEX programs**. A swap names its venue in `dex`: a number from `1` to `10` on REST `/swaps*`, the name everywhere else. [`GET /api/v1/protocols`](/api-reference/stats-&-trends/list-supported-dex-protocols) returns the current list.
 
-| Venue | `dex` | Liquidity events | What `pool_price` is <sup>1</sup> |
+| Venue | `dex` name | Number | Add and remove liquidity events |
 | --- | --- | --- | --- |
-| Pump.fun (bonding curve) | `pumpfun` | — | Virtual-reserve ratio — tracks the curve |
-| PumpSwap AMM | `pumpswap` | Yes | Reserve ratio; understates on migrated pools <sup>2</sup> |
-| Raydium AMM v4 | `raydium_amm` | Yes | Reserve ratio — tracks the fill |
-| Raydium CLMM | `raydium_clmm` | Yes | Pool spot price; TVL reserves <sup>3</sup> |
-| Raydium CPMM | `raydium_cpmm` | Yes | Reserve ratio — tracks the fill |
-| Orca Whirlpools | `orca` | Yes | Pool spot price from 2026-09-23 04:38 UTC; TVL reserves <sup>3</sup> |
-| Meteora DAMM v2 | `meteora_damm_v2` | Yes | Pool spot price from 2026-09-04; TVL reserves <sup>3</sup> |
-| Meteora DBC (bonding curve) | `meteora_dbc` | — | Pool spot price from 2026-09-24 23:38 UTC <sup>3</sup> |
-| Meteora DLMM | `meteora_dlmm` | Yes | Pool price from the active bin, from 2026-09-23 04:42 UTC; TVL reserves <sup>3</sup> |
-| Meteora Dynamic AMM (Pools) | `meteora_pools` | Not yet <sup>4</sup> | The trade's own executed price <sup>4</sup> |
-
-Orca and the three Meteora venues — DBC, DLMM, and Pools — were added on
-**2026-06-09**; swaps before that date aren't indexed for those four. Pump.fun and
-Meteora DBC are bonding curves, so they have no add/remove-liquidity events (the
-curve *is* the liquidity).
+| Pump.fun (bonding curve) | `pumpfun` | `1` | None: a curve has no liquidity to add |
+| PumpSwap | `pumpswap` | `2` | Yes |
+| Raydium AMM v4 | `raydium_amm` | `3` | Yes |
+| Raydium CLMM | `raydium_clmm` | `4` | Yes |
+| Raydium CPMM | `raydium_cpmm` | `5` | Yes |
+| Orca Whirlpools | `orca` | `6` | Yes |
+| Meteora DAMM v2 | `meteora_damm_v2` | `7` | Yes |
+| Meteora DBC (bonding curve) | `meteora_dbc` | `8` | None: a curve has no liquidity to add |
+| Meteora DLMM | `meteora_dlmm` | `9` | Yes |
+| Meteora Dynamic AMM (Pools) | `meteora_pools` | `10` | Only removals, since 2026-12-25 |
 
 ### SOL-quoted and other pools
 
-Most swaps we index are in pools quoted in **wrapped SOL** (`So111…1112`). At first only
-SOL-quoted swaps were indexed.
+Most swaps are in pools quoted in **wrapped SOL** (`So111…1112`). Since November 2026 we also cover pools quoted in another token, such as USDC. Support was added venue by venue, so their history is shorter, and not every pool is covered.
 
-Since November 2026 we also index swaps in pools quoted in another token, such as USDC. Support was
-added venue by venue, so history for these pools is much shorter than for SOL pools, and earlier swaps
-in them are not there. Do not assume every pool or venue is covered. Such a swap has `quote_mint` set.
-Where we could not value it in SOL, its SOL fields are `null`; see the
-[changelog](/changelog) and [Pairs vs tokens](/concepts/pairs-vs-tokens).
+Such a swap has `quote_mint` set. Where we could not value it in SOL, its SOL fields are `null`. See [Pairs vs tokens](/concepts/pairs-vs-tokens).
 
-Legs of a multi-hop route that trade on a venue outside this list are not indexed.
-
-### Price &amp; liquidity quality
+Legs of a multi-hop route on a venue outside this list are not covered.
 
 <WhichPriceField />
 
-#### <sup>1</sup> How far `pool_price` sits from the executed price
+### Pool price dates by venue
 
-On the constant-product and bonding-curve venues a pool's reserve ratio should
-land within roughly a swap fee of the price a trade actually executed at, and on
-`raydium_amm`, `raydium_cpmm` and `pumpfun` it does.
+From these times (UTC) `pool_price` is the pool's own price. Earlier rows usually hold a reserve ratio, which can be far from the price of the trade, so do not compare rows from both sides of the date.
 
-On `orca`, `meteora_dlmm` and `meteora_dbc` it did not, and the gap was not a
-tail risk — it was the normal case. These are concentrated-liquidity venues: the
-reserves reported on a swap are the pool's total inventory across every price
-range, not the liquidity sitting at the price you traded at. The ratio of those
-totals is an inventory statistic, and on individual rows we have measured it
-diverging from the executed price by more than an order of magnitude, in both
-directions.
-
-On `pumpswap`, the ratio is a genuine pre-trade constant-product price, but
-pump.fun-migrated pools hold part of their SOL side outside the account the swap
-reports. The shortfall is a fixed amount, so the error is negligible on a deep
-pool and grows without bound as the pool drains.
-
-Those three now report a pool price rather than the ratio — see footnote 3 for
-the dates — so this gap applies to rows before them. `pool_price` still differs
-by venue and by date, so for a price that is the same everywhere use
-`price_sol` (already SOL per whole token), which comes
-from the trade itself and is correct on every venue and for all history.
-
-#### <sup>2</sup> PumpSwap pools migrated from pump.fun
-
-PumpSwap pools that graduated from the pump.fun bonding curve after mid-July 2026
-hold about **17.58 SOL** of quote outside the account whose balance the swap event
-reports, so the ratio understates the price by
-`(sol_reserve + 17.58) / sol_reserve`. That is a fraction of a percent on a pool
-holding a few hundred SOL, and it grows as the pool drains: on a live row from a
-pool reporting **0.56 SOL** of reserve, `pool_price` sat **32.6× below** the price
-the same trade filled at — exactly the factor the formula predicts. Pools that
-graduated before that date, and manually-created PumpSwap pools, carry no such
-offset. `price_sol` is unaffected either way.
-
-#### <sup>3</sup> Vault-ratio venues and TVL-like reserves
-
-On `raydium_clmm`, `orca`, `meteora_damm_v2`, and `meteora_dlmm` the reserve
-fields are **whole-pool totals (TVL-like), not active-tick liquidity** — don't
-use them as a constant-product price oracle. `raydium_clmm` reports a true spot
-`pool_price` from the pool's sqrt-price rather than the vault ratio.
-
-`meteora_damm_v2` now does the same, but there is a **cutover** you need to know
-about if you read history: every row from **2026-09-04** onward is priced from
-the pool's own post-swap sqrt price; every row before it carries the vault ratio
-instead. There is no per-row fallback — the date is the whole rule. Rows on
-either side of it are not comparable as a price series.
-
-`orca`, `meteora_dlmm` and `meteora_dbc` have a cutover too, at these times
-(UTC). From each, `pool_price` is the pool's own price — post-swap sqrt price on
-`orca` and `meteora_dbc`, the active bin on `meteora_dlmm`. Before it, rows
-usually carry the vault ratio; some re-processed rows already carry the pool
-price, and a row does not say which. On `meteora_dlmm`, a `pool_price` of `0`
-means no price yet.
-
-| Venue | Rows from |
-|---|---|
+| Venue | From |
+| --- | --- |
+| `meteora_damm_v2` | 2026-09-04 |
 | `orca` | 2026-09-23 04:38 |
 | `meteora_dlmm` | 2026-09-23 04:42 |
 | `meteora_dbc` | 2026-09-24 23:38 |
 
-#### <sup>4</sup> Meteora Dynamic AMM (Pools)
+On `meteora_dlmm`, a `pool_price` of `0` means there is no price yet.
 
-On `meteora_pools`, liquidity sits in dynamic vaults shared across many pools, so
-no per-pool reserve is derivable from a swap: `real_sol_reserves`, `real_sol_reserves_lamports` and
-`real_token_reserves_atomic` come back **`0`**, not absent. `pool_price` is populated,
-but on this venue it is not a pool ratio at all — it is that swap's own executed
-price, decimals-adjusted, so it equals
-`price_sol` exactly. Add/remove-liquidity
-events for this venue aren't published yet.
+### Reserves
 
-## Endpoints affected
+On `raydium_clmm`, `orca`, `meteora_damm_v2` and `meteora_dlmm` the reserves are everything in the pool, not only the liquidity at the current price. Do not work out a price from them.
 
-### `/deployer/{wallet}`
+On `meteora_pools` the reserves are not known: `real_sol_reserves`, `real_sol_reserves_lamports` and `real_token_reserves_atomic` are `0`.
 
-Only ~5% of mints currently in our index have a non-empty `creator` field — older mints predate 2026-05-26, when creator capture started. New mints (from 2026-05-26) all have `creator` captured.
+## Token creators
 
-If you query `/deployer/{wallet}` for a wallet that deployed before 2026-05-26, you may see empty results. The response will include:
+Creator data starts on 2026-05-26, so most older tokens have no `creator`. [`/deployer/{wallet}`](/api-reference/wallet-intel/tokens-deployed-by-a-wallet) can be empty for a wallet that launched tokens before that date:
 
 ```json
 {
@@ -147,18 +68,6 @@ If you query `/deployer/{wallet}` for a wallet that deployed before 2026-05-26, 
 }
 ```
 
-### `/tokens/{mint}/ath`
-
-Computed from daily candles, which cover the full candle history. No coverage gap.
-
-### `/price/history*`
-
-Same coverage as `/api/v1/candles` — see the [OHLCV docs](/concepts/swap-event-ohlcv).
-
 ## Actor charts
 
-Actor-chart history starts on 2026-05-28. There is no data before that date, because historical holder balances aren't available to reconstruct it. Charts fill forward as a mint trades.
-
-A mint that doesn't trade for several hours has gaps (not zeros) in its chart for those hours — holder counts don't change when nothing trades. Frontends should forward-fill the last known value.
-
-On the snipers, insiders and bundlers charts, a bucket is `null` where the mint had not been tagged yet when it was computed (see `tag_status`); `null` is not a count of 0.
+[Actor charts](/concepts/actor-charts) start on 2026-05-28. A token has no row for an hour in which it did not trade. On the snipers, insiders and bundlers charts a `null` means the count is not known; it is not 0.

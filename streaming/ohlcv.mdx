@@ -1,12 +1,12 @@
 ---
 title: "WebSocket: OHLCV"
-description: "Live candle bars pushed as they're built — mid-bar updates and final closes for any pool, any timeframe."
+description: "Stream live OHLCV candles for any Solana pool and timeframe, with updates while a bar is open and when it closes."
 asyncapi: "/api-reference/asyncapi.json ohlcv"
 ---
 
 The OHLCV WebSocket emits one frame per bar update for each `(pool, timeframe)` you subscribe to. You get mid-bar updates while a bar is open (`is_closed: false`) and an update when it closes (`is_closed: true`). A closed bar may be sent again as a correction, so the **last** closed frame for a bar is the one that counts (see [Frame shape](#frame-shape)).
 
-This is the right channel when you want to render a live chart or trigger logic on bar close. For one-shot history, use [`/api/v1/candles`](/api-reference) and [`/api/v1/candles/latest`](/api-reference). For raw per-swap data, use [WebSocket: swaps](/streaming/websocket).
+This is the right channel when you want to render a live chart or trigger logic on bar close. For one-shot history, use [`/api/v1/candles`](/api-reference/candles-ohlcv/historical-candles-for-a-pool) and [`/api/v1/candles/latest`](/api-reference/candles-ohlcv/most-recent-candles-for-a-pool). For raw per-swap data, use [WebSocket: swaps](/streaming/websocket).
 
 ## Endpoint and auth
 
@@ -30,7 +30,7 @@ Label a connection with `?label=bot-eu-1` or the header `X-Dexploit-Label` to te
 After the connection is up the server sends a hello frame:
 
 ```json
-{ "client_id": "8caba129-bdab-…", "data_inception": "2026-06-03T00:15:00Z", "status": "connected" }
+{ "client_id": "8caba129-bdab-…", "data_inception": "2026-06-03T00:15:00Z", "schema_version": "2026-12-09", "status": "connected" }
 ```
 
 Then send a `subscribe`. **Both `pair_addresses` and `timeframes` are required** — the server will reply with `{"error": "invalid subscribe: timeframes empty"}` (or similar) if either is missing.
@@ -49,10 +49,10 @@ Server ack:
 { "status": "subscribed", "op": "subscribed", "pairs": 1, "timeframes": ["1s", "1m"], "subjects": 2 }
 ```
 
-This first frame is the one-shot, backward-compatible path: a client that only ever sends it sees **zero** change from before. `pairs` is the distinct pool count, `subjects` is the number of live `(pool, timeframe)` pairs, and `op` mirrors `status`.
+`pairs` is the distinct pool count, `subjects` is the number of live `(pool, timeframe)` pairs, and `op` mirrors `status`.
 
 <Note>
-A **subject** is one `(pair_address, timeframe)` pair — the unit the stream actually fans out on. A subscribe of 3 pools × 2 timeframes is 3 pairs but **6 subjects**.
+A **subject** is one `(pair_address, timeframe)` pair — and limits count subjects. A subscribe of 3 pools × 2 timeframes is 3 pairs but **6 subjects**.
 </Note>
 
 ## Add / remove / unsubscribe (mid-stream)
@@ -113,7 +113,7 @@ A later frame with `op: "subscribe"` (or with **no** `op` — absent defaults to
 ```
 
 <Warning>
-**This reset behaviour is the opposite of the [swaps WebSocket](/streaming/websocket).** On `/ws/ohlcv`, **to widen** the set you must use `op: "add"` — sending another `subscribe` (or an op-absent frame) **discards** what you had. The frame's `op` field is what the server reads; the legacy `type` field is ignored.
+**This reset behaviour is the opposite of the [swaps WebSocket](/streaming/websocket).** On `/ws/ohlcv`, **to widen** the set you must use `op: "add"` — sending another `subscribe`, or a frame with no `op`, **discards** what you had. The server reads `op`; it ignores `type`.
 </Warning>
 
 The replace is **atomic**: if the new set would exceed the [per-connection subject cap](#limits-and-errors), the replace is rejected and your **prior** subscription stays fully intact.
@@ -146,20 +146,18 @@ The replace is **atomic**: if the new set would exceed the [per-connection subje
 | --- | --- |
 | `pair_address` | The on-chain pool/LP account. **Note the naming:** OHLCV frames key the pool as `pair_address`, but [swaps WebSocket](/streaming/websocket) frames key the *same* on-chain pool as `pool_address`. Same account, different field name across the two streams. |
 | `timestamp` | Bar **open** time, ISO 8601. The bar covers `[timestamp, timestamp + timeframe)`. |
-| `is_closed` | `false` for interim mid-bar pushes; `true` once the bar has closed. A closed bar may be sent **again** with `is_closed: true` and corrected values when trades land after it first closed, usually within about 2–3 seconds and occasionally after the next bar's close. The 2–3 s is typical for `1s` and `1m` bars; a trade that is delivered late can correct a longer bar later (seen at 32 s on `5m` and `15m` bars). The stream sends corrections for a bar for at most **10 minutes** after it closes, and none after that. Keep the **last** `is_closed: true` frame per `(pair_address, timeframe, timestamp)`: that is the bar [`/api/v1/candles`](/api-reference) serves, unless the window was repaired later (repairs are not sent on the stream; see below). |
+| `is_closed` | `false` for interim mid-bar pushes; `true` once the bar has closed. A closed bar may be sent **again** with `is_closed: true` and corrected values when trades land after it first closed, usually within about 2–3 seconds and occasionally after the next bar's close. The 2–3 s is typical for `1s` and `1m` bars; a trade that is delivered late can correct a longer bar later (seen at 32 s on `5m` and `15m` bars). The stream sends corrections for a bar for at most **10 minutes** after it closes, and none after that. Keep the **last** `is_closed: true` frame per `(pair_address, timeframe, timestamp)`: that is the bar [`/api/v1/candles`](/api-reference/candles-ohlcv/historical-candles-for-a-pool) serves, unless the window was repaired later (repairs are not sent on the stream; see below). |
 | `volume_sol` | Volume in **whole SOL**, a float. Do not divide by `1e9`. |
 | `volume_lamports` | The same volume in **lamports**, a u64 integer (`volume_sol` times `1e9`). |
-| `volume_token_atomic` | Volume in the token's atomic units, sent as a **decimal string** so a large sum stays exact. Divide by `10 ** quote_decimals` for human-readable. The old `volume_token` is removed. |
+| `volume_token_atomic` | Volume in the token's atomic units, sent as a **decimal string** so a large sum stays exact. Divide by `10 ** decimals` of the token for whole tokens. |
 | `unique_traders` | Distinct wallets that traded in this bar so far. Grows monotonically across mid-bar frames. |
 
 ## Limits and errors
 
-Two independent per-connection limits apply, and a separate per-account cap on how many streams you can hold open at all:
-
-| Limit | Bounds | Env | Default |
-| --- | --- | --- | --- |
-| `pair_addresses` per frame | The pool count of a **single** `subscribe` / `add` / `subscribe`-replace frame. | `MAX_PAIRS_PER_SUBSCRIBE` | 1000 |
-| Live subjects per connection | The **cumulative** live `(pool × timeframe)` set across all your `add`s. | `MAX_SUBJECTS_PER_CONNECTION` | 5000 |
+| Limit | What it counts | Maximum |
+| --- | --- | --- |
+| `pair_addresses` per frame | The pool count of a **single** `subscribe` / `add` / `subscribe`-replace frame. | 1,000 |
+| Live subjects per connection | The **cumulative** live `(pool × timeframe)` set across all your `add`s. | 5,000 |
 
 **Stream cap per account.** `/ws/ohlcv` connections draw from the same pool as your swaps WebSocket and gRPC streams, on every API key of your account: Free 1, Developer 10, Pro 50, Enterprise unlimited (see [Streaming caps](/concepts/quotas-errors#streaming-caps)). A connection opened when the pool is full is closed immediately with code **`4029`** and the reason `stream cap exceeded; tier=<tier> cap=<n>; shared by this account's keys, WebSocket, gRPC and OHLCV streams`. Unlike the errors below, this one closes the socket.
 
@@ -189,7 +187,6 @@ function connect() {
   const ws = new WebSocket(URL, { headers: { Authorization: `Bearer ${API}` } });
 
   ws.on('open', () => {
-    backoff = 1000;
     ws.send(JSON.stringify({
       type: 'subscribe',
       pair_addresses: [PAIR],
@@ -199,7 +196,9 @@ function connect() {
 
   ws.on('message', (raw) => {
     const f = JSON.parse(raw.toString());
-    if (f.type !== 'ohlcv') return; // skip hello + subscribe ack + errors
+    if (f.error) console.error('stream error:', f.error); // error frames are { "error": "..." }, with no type
+    if (f.type !== 'ohlcv') return; // skip hello + subscribe ack
+    backoff = 1000; // reset only once data arrives: a refused client is also "opened" first
     const tag = f.is_closed ? 'CLOSED' : 'open  ';
     const volSol = f.volume_sol; // whole SOL: do not divide by 1e9
     console.log(
@@ -208,7 +207,13 @@ function connect() {
     );
   });
 
-  ws.on('close', () => {
+  ws.on('close', (code, reason) => {
+    // 4400 bad subscribe, 4001 bad or revoked key, 4002 closed from the dashboard: retrying will not help.
+    if ([4400, 4001, 4002].includes(code)) {
+      console.error(`closed (${code}) ${reason}: not reconnecting`);
+      return;
+    }
+    console.warn(`disconnected (${code}) ${reason}, retrying in ${backoff}ms`);
     setTimeout(connect, backoff);
     backoff = Math.min(backoff * 2, 60_000);
   });
@@ -221,7 +226,7 @@ connect();
 
 If you're rendering a live chart, key your local bar store by `(pair_address, timeframe, timestamp)` and *overwrite* the entry on every frame for that key — the latest frame is always the freshest snapshot of that bar. `is_closed: true` means the bar has closed, but a corrected close for the same key can follow — usually within a few seconds, and for up to 10 minutes — so keep overwriting on later closed frames too. If you trigger logic on close, allow for that correction.
 
-Repairs made after that are **not** sent on the stream. When missed trades are added afterwards (for example after a data outage), the corrected bars are written to storage and served by [`/api/v1/candles`](/api-reference), but no frame is sent for them. If you need exact history, re-read the affected window from REST: after a reconnect (see [Reconnect & backpressure](/streaming/reconnect-backpressure)), or when a window you hold is known to have been repaired.
+Repairs made after that are **not** sent on the stream. When missed trades are added afterwards (for example after a data outage), the corrected bars are written to storage and served by [`/api/v1/candles`](/api-reference/candles-ohlcv/historical-candles-for-a-pool), but no frame is sent for them. If you need exact history, re-read the affected window from REST: after a reconnect (see [Reconnect & backpressure](/streaming/reconnect-backpressure)), or when a window you hold is known to have been repaired.
 
 ### Changing the watched set at runtime
 
@@ -267,4 +272,4 @@ For reconnect strategy, gap-filling against `/api/v1/candles`, and keepalive gui
 
 ## Programmatic spec
 
-The full message contract for this channel — and the other two WebSocket streams — is published as an [AsyncAPI 3.0 document](https://github.com/1tzkaos/docs/blob/main/api-reference/asyncapi.json) you can feed into client generators, validators, or an LLM.
+The messages of this WebSocket and of `/ws/swaps` are described in an [AsyncAPI 3.0 document](https://github.com/1tzkaos/docs/blob/main/api-reference/asyncapi.json) you can feed into client generators, validators, or an LLM.

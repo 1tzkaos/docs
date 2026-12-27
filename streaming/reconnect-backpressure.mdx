@@ -1,9 +1,9 @@
 ---
 title: "Reconnect & backpressure"
-description: "Production hardening: how to recover from drops, fill missed events, and not get disconnected for being slow."
+description: "How to reconnect a dropped WebSocket or gRPC stream, fill the gap it left, and avoid being closed for reading too slowly."
 ---
 
-Both [WebSocket](/streaming/websocket) and [gRPC](/streaming/grpc) eventually drop. This page is the playbook for keeping a stream healthy in production.
+Every [WebSocket](/streaming/websocket) and [gRPC](/streaming/grpc) stream drops at some point. This page shows how to recover.
 
 ## Reconnect
 
@@ -11,19 +11,23 @@ The pattern that works:
 
 1. **Detect the close.** WS: `'close'` event. gRPC: stream `'end'` or `'error'`.
 2. **Wait with exponential backoff.** Start at 1 second, double each retry, cap at 60 seconds.
-3. **Reconnect.** Reset the backoff to 1 second on a successful connect.
+3. **Reconnect.** Reset the backoff to 1 second once data arrives again, not when the socket opens: a refused client is opened and then closed. Do not reconnect after a close that a retry cannot fix (`/ws/swaps` `1008`; `/ws/ohlcv` `4400`; either `4001` or `4002`).
 4. **Re-send your subscriptions.** They are not persisted across reconnects.
-5. **Fill the gap with REST.** From the timestamp of your last good event, query [`/api/v1/candles?start=...`](/api-reference) or [`/swaps/range?start=...`](/api-reference) for the missing window. We do **not** replay missed events on the stream.
+5. **Fill the gap.** For gRPC swaps, call [`StreamFromCursor`](/streaming/grpc-swaps#rpcs) with the last swap you received: it replays what you missed and then goes on live. WebSockets do not replay. From the time of your last event, read [`/api/v1/candles`](/api-reference/candles-ohlcv/historical-candles-for-a-pool) or [`/swaps/range`](/api-reference/swaps/swaps-in-a-time-or-slot-range).
 
 ## Backpressure
 
-If your client is slower than the message rate, the server's send buffer fills up. When it overflows, you get disconnected with an error indicating overflow.
+If your client reads more slowly than messages arrive, this happens:
+
+- **`/ws/swaps` with filters:** the server skips the messages your client has no room for. The connection stays open and you get no notice.
+- **`/ws/swaps` with rooms:** the server closes the connection with code `4003`.
+- **gRPC swaps:** the stream ends with `RESOURCE_EXHAUSTED`.
 
 To stay under:
 
 - **Don't await heavy work in the receive loop.** Push events into an in-memory queue and process them on a separate worker.
 - **Coalesce.** If you're rendering a chart, you usually only need the latest event per pool per frame, not every event.
-- **Filter aggressively.** Subscribe with the narrowest filter you can — a `pools` filter is much cheaper than no filter.
+- **Filter aggressively.** Subscribe with the narrowest filter you can, for example `pools`.
 
 ## Keepalive
 
@@ -39,16 +43,16 @@ const client = new proto.dexploit.v1.PriceStream(ENDPOINT, creds, {
 });
 ```
 
-Without these, half-open TCP hangs (firewall idle-timeouts, NAT drops, ungraceful peer crashes) look like the stream stalled — your client thinks it's connected but no events arrive. The keepalive ping forces the OS to surface the dead connection so your reconnect logic can fire.
+Without these, a connection that died without closing looks like a quiet stream.
 
 ## Common failure modes
 
 | Symptom | Likely cause | Fix |
 | --- | --- | --- |
-| Stream silently stalls, no events for minutes | Half-open TCP | Configure keepalive (above). |
+| Stream silently stalls, no events for minutes | The connection died without closing | Configure keepalive (above). |
 | Reconnect succeeds but no events | Forgot to re-subscribe | Re-send your subscribe message after every connect. |
-| Events stop after a key rotation | Using the old key | Update your client to the new key; old key works for 7 days during grace, then 401s mid-stream. |
-| Constant disconnects under load | Backpressure overflow | Move work off the receive loop or filter more narrowly. |
+| Events stop after a key rotation | Using the old key | Update your client to the new key; the old one works for 7 more days, then its streams close with `4001`. |
+| Swaps are missing on `/ws/swaps` with filters, or closed with `4003` in rooms, or gRPC `RESOURCE_EXHAUSTED` with `client too slow` | Your client reads too slowly | Move work off the receive loop or filter more narrowly. |
 | Closed with `1013` (`/ws/swaps`) or `4029` (`/ws/ohlcv`), or gRPC `RESOURCE_EXHAUSTED`, right after connecting | Your account's shared [stream cap](/concepts/quotas-errors#streaming-caps) is full: another WebSocket, gRPC or OHLCV stream on any of your account's API keys still holds the slot | Close the stream you no longer need, wait a few seconds after a drop, and retry with a short backoff. Upgrade for a larger pool. |
 | Closed with `4002` (WebSocket) or `CANCELLED` (gRPC) | An owner of the account closed the stream from the dashboard. | Do not reconnect in a loop. That client is refused for 60 seconds after the close (`closed from the dashboard; this key, IP and label may reconnect in <n>s`). To stop it for good, revoke the key. See [Streams closed from the dashboard](/concepts/quotas-errors#streams-closed-from-the-dashboard). |
-| 429 immediately on connect | Free-tier rate limit on connections | Add backoff or upgrade. |
+| HTTP 429 on connect | Too many connection attempts, or a [blocked IP address](/concepts/quotas-errors#blocked-ip-addresses) | Wait the seconds in `Retry-After`. |

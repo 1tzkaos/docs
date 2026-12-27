@@ -7,9 +7,7 @@ and only one of them is right for every venue and every date.
 
 `price_sol` is the price the trade actually executed at, computed from the
 trade's own two legs and nothing else — it is exactly `sol_amount / (token_amount_atomic / 10 ** quote_decimals)`.
-Because it never touches pool reserves, nothing about how a venue reports its
-reserves can bias it, which is what makes it the one price field that is correct
-on all ten venues and across all of history.
+It is the one price field that is right on every venue and for every date.
 
 It arrives as **SOL per whole token**, already decimals-adjusted, so use it as
 it is. REST, the WebSocket frames and the gRPC swap stream all carry it. It is
@@ -32,36 +30,26 @@ line above is the whole conversion.
 
 For a USD price, multiply by the SOL/USD rate.
 
-### `pool_price` is a reserve ratio, not a quote
+### `pool_price` is the pool's price, not a quote
 
-`pool_price` is the ratio of the pool's **reported** SOL reserve to its
-**reported** token reserve, already scaled to SOL per whole token, and passed
-through as the venue published it. We serve it uncorrected on purpose: it is the
-faithful record of what the venue reported, which is what makes it useful for
-reserve and liquidity work.
+`pool_price` is in SOL per whole token too, but what it measures differs by venue:
 
-That same property is why it isn't a price you can trade against:
+| Venues | `pool_price` is |
+| --- | --- |
+| `pumpfun`, `pumpswap`, `raydium_amm`, `raydium_cpmm` | the ratio of the pool's reserves, within about a fee of the executed price |
+| `raydium_clmm`, `orca`, `meteora_damm_v2`, `meteora_dbc`, `meteora_dlmm` | the pool's own spot price; older rows on all but `raydium_clmm` hold a reserve ratio that can be far off |
+| `meteora_pools` | the executed price |
 
-- On constant-product and bonding-curve pools the ratio **is** the pool's
-  marginal price, and it lands within about a fee of the executed price.
-- On concentrated-liquidity pools the reported reserves are the pool's whole
-  inventory across every tick or bin — not the liquidity at the active price. The
-  ratio is an inventory statistic, and it can sit far from anything you could
-  fill at.
-- On PumpSwap pools that graduated from the pump.fun bonding curve after mid-July
-  2026, about 17.58 SOL of quote sits outside the account whose balance the swap
-  event reports. The ratio therefore understates the price by
-  `(sol_reserve + 17.58) / sol_reserve` — under a percent on a well-funded pool,
-  and much larger as the pool drains.
+On PumpSwap pools that graduated from pump.fun after mid-July 2026 it is too low: about 17.58 SOL of the pool is not in the reported reserve. The error is `(sol_reserve + 17.58) / sol_reserve`, so it is small on a deep pool and large on a nearly empty one.
 
-Per-venue numbers are in [Data coverage](/concepts/coverage).
+The dates per venue are in [Data coverage](/concepts/coverage#pool-price-dates-by-venue).
 
 ### `price_impact_bps` is `null` where it wasn't computed
 
 `price_impact_bps` is **nullable on every surface that carries it**. REST (`/swaps*` and `/swaps/{signature}`)
 and WebSocket both return `null` where no impact was computed. (The gRPC
 streams don't carry the field.) Neither returns `0` for that case, so on REST a `0` is a
-real reading. The WebSocket exception is below.
+real reading.
 
 It's computed on these venues:
 
@@ -81,22 +69,8 @@ It's `null`:
 
 In rare cases a stream frame carries `0` for a swap that REST serves as `null`: a swap on one of the six venues in the second row whose computed value landed on exactly `0`. Treat both as unknown.
 
-On `pumpswap` the comparison is corrected for the SOL a pump.fun-migrated pool holds outside the account the swap reports, so it does **not** inherit the understatement described for `pool_price`. The same correction is applied on REST and WebSocket, so the surfaces agree for a given swap, apart from the rare `0` above and one more documented limit: REST clamps `price_impact_bps` to the Int16 range (−32,768 to 32,767), while the WebSocket feed carries the full value, so beyond that range they differ by design. It measures impact relative to the pool, not slippage against an external reference — for that, compare `price_sol` to a reference you control.
+REST limits the value to -32,768 to 32,767; the WebSocket sends the full value. It measures the move against the pool itself. To compare with another market, use `price_sol`.
 
 ### For a price series, use candles
 
-Candle prices are written when the bar closes and served back verbatim — stored
-bars are never re-derived at read time. So a change in how a venue's price is
-derived reaches bars written **from the day it ships forward**; bars that closed
-earlier keep the value they were written with.
-
-One case is worth a number. On PumpSwap, daily closes written before the fix
-shipped carry the reserve-ratio understatement described above. Over the seven
-days **2026-08-31 to 2026-09-06 inclusive**, across **153,174** PumpSwap daily
-bucket-closes, **39.5% (60,474)** would take a different value once the migrated
-pool's off-vault SOL is accounted for. Most of those moves are small; the largest
-single one in that window was **135×**, on a pool drained to near-zero SOL, where
-the fixed shortfall dominates whatever is left.
-
-When you need a price you can act on, derive it from `price_sol` over the
-swaps in the window rather than reading the bar close.
+A closed candle keeps the price it was made with. Some PumpSwap candles from before early September 2026 show a price that is too low, for the reason above. When you need an exact price for that period, use `price_sol` of the swaps in the window.

@@ -1,0 +1,479 @@
+---
+title: "Filter a live Solana swap stream"
+description: "Subscribe to Solana DEX swaps over WebSocket by pool, wallet, token, size or exchange, with a client in TypeScript and Python that reconnects by itself."
+---
+
+One WebSocket connection carries every swap we index, from ten Solana exchange programs. You send a filter, and from then on you receive only the swaps that match it. The filters below can be pasted as they are once you put your own addresses in.
+
+You need an [API key](https://dexploit.dev/register). The Free tier allows one open stream at a time, which is enough for everything on this page.
+
+## Connect and subscribe
+
+Open `wss://ws.dexploit.dev/ws/swaps` with the header `Authorization: Bearer <your_key>`, then send one message:
+
+```json
+{ "type": "subscribe", "filters": { "min_sol": 10 } }
+```
+
+The connection sends swaps from the first moment, before you have asked for anything. You get two `subscribed` messages: one as a greeting, and a second one when your filter is on. Ignore swaps that arrive before the second.
+
+To change the filter, send another `subscribe` on the same connection. The new filter replaces the old one completely.
+
+<Warning>
+Check your spelling. The server ignores a filter name it does not know, so `"pool"` instead of `"pools"` leaves the stream unfiltered. A misspelled exchange name does the opposite and gives you none.
+</Warning>
+
+## No filter
+
+```json
+{ "type": "subscribe", "filters": {} }
+```
+
+This is a lot of messages. If your program reads them too slowly, the server drops swaps for it without telling you. Read them into a queue and do the slow work somewhere else, or narrow the filter. [Data coverage](/concepts/coverage) lists the exchanges and the known gaps.
+
+## Swaps on one pool
+
+```json
+{ "type": "subscribe", "filters": { "pools": ["<pool_address>"] } }
+```
+
+If you only have the token, [list its pools](/api-reference/pairs/list-pools-pairs) first. A token often trades in several.
+
+## All swaps of one token
+
+```json
+{ "type": "subscribe", "filters": { "tokens": ["<token_mint>"] } }
+```
+
+This covers the token in all of its pools that we index, including pools that open later.
+
+## A wallet's swaps
+
+```json
+{ "type": "subscribe", "filters": { "traders": ["<wallet_address>"] } }
+```
+
+The `trader` of a swap is the wallet that traded, normally the owner of the token account the swap used. Another wallet may have paid the transaction fee.
+
+To follow several wallets, put them all in the list. The post on [following a wallet's swaps](https://dexploit.dev/blog/how-to-follow-a-solana-wallets-swaps-in-real-time) builds a full project on this filter.
+
+## Swaps over 10 SOL
+
+```json
+{ "type": "subscribe", "filters": { "min_sol": 10 } }
+```
+
+`min_sol` is in whole SOL and includes the limit itself, so a swap of exactly 10 SOL gets through. Add `max_sol` for a range. If you count in lamports, use `min_lamports` and `max_lamports`.
+
+Some pools are priced in another token, such as USDC. When we have no SOL value for a swap, its `sol_amount` is `null` and a size filter leaves it out.
+
+## Swaps on one exchange
+
+```json
+{ "type": "subscribe", "filters": { "dexes": ["raydium_amm", "raydium_clmm", "raydium_cpmm"] } }
+```
+
+Raydium has three programs, so all of Raydium takes three names. The others are `pumpfun`, `pumpswap`, `orca`, `meteora_damm_v2`, `meteora_dbc`, `meteora_dlmm` and `meteora_pools`.
+
+## Combine filters
+
+Values in one list are alternatives, while different filters must all match. This one gives you buys of at least 5 SOL, in either of two tokens, on PumpSwap:
+
+```json
+{
+  "type": "subscribe",
+  "filters": {
+    "tokens": ["<token_mint_1>", "<token_mint_2>"],
+    "dexes": ["pumpswap"],
+    "min_sol": 5,
+    "is_buy": true
+  }
+}
+```
+
+## Read a swap
+
+These are the fields most programs need. The [WebSocket reference](/streaming/websocket#swap-frame) has the full message.
+
+| Field | What it holds |
+| --- | --- |
+| `type` | `swap`. Liquidity events come through the same stream as `pool_event`, and size, side and wallet filters do not apply to them, so check this first. |
+| `timestamp` | Unix time in seconds. The REST API uses milliseconds. |
+| `swap_type` | `buy` or `sell`, seen from the token |
+| `sol_amount` | Size in whole SOL, or `null` |
+| `token_amount_atomic` | Token amount as a string. Divide by 10 to the power of `quote_decimals`. |
+| `quote_decimals` | The token's decimals. `0` means we do not know them. |
+| `price_sol` | SOL per token in this trade, or `null` |
+| `token_mint`, `pool_address`, `trader`, `dex`, `signature` | What was traded, where and by whom |
+
+## Handle closed connections
+
+Every stream closes sooner or later. The close code says what to do next:
+
+| Code | Meaning | What to do |
+| --- | --- | --- |
+| `1008` | The filter was refused | Fix the filter |
+| `1011` | The server heard nothing from you for 75 seconds | Send pings, reconnect |
+| `1013` | Your [streams](/concepts/quotas-errors#streaming-caps) are all in use | Close one, or wait longer between tries |
+| `4001` | The API key was revoked | Stop |
+| `4002` | Someone closed the stream from your dashboard | Stop |
+| HTTP `401` | The API key is wrong | Stop |
+
+After any other close, reconnect and wait a little longer after each failed try.
+
+Swaps that happened while you were away are not sent again. You can read them from [`/swaps/range`](/api-reference/swaps/swaps-in-a-time-or-slot-range), which takes one token, wallet or pool and a start time.
+
+## A client that reconnects
+
+Pass a filter as the first argument. The program prints matching swaps, reconnects after a drop, and then reads the missed swaps over REST if the filter names a single token, wallet or pool. For wider filters it tells you which period may have a gap.
+
+<CodeGroup>
+```typescript TypeScript
+import WebSocket from "ws";
+
+const KEY = process.env.DEXPLOIT_API_KEY;
+if (!KEY) throw new Error("Set DEXPLOIT_API_KEY to your API key.");
+const WS_URL = "wss://ws.dexploit.dev/ws/swaps";
+const API_URL = "https://api.dexploit.dev";
+
+type Filters = {
+  tokens?: string[]; traders?: string[]; pools?: string[]; dexes?: string[];
+  min_sol?: number; max_sol?: number; min_lamports?: number; max_lamports?: number; is_buy?: boolean;
+};
+const filters: Filters = JSON.parse(process.argv[2] ?? '{"min_sol": 10}');
+
+// The server ignores names it does not know, so a typo would leave the stream unfiltered. Catch it here.
+const NAMES = ["tokens", "traders", "pools", "dexes", "min_sol", "max_sol", "min_lamports", "max_lamports", "is_buy"];
+for (const name of Object.keys(filters)) if (!NAMES.includes(name)) throw new Error(`Unknown filter: ${name}`);
+
+const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
+
+// Plain digits: 0.0000013, never 1.3e-6.
+const num = (n: number, digits = 15) => n.toLocaleString("en-US", { maximumSignificantDigits: digits, useGrouping: false });
+
+const iso = (seconds: number) => new Date(seconds * 1000).toISOString().replace(".000Z", "Z");
+
+type Swap = {
+  time: number; signature: string; pool: string; token: string; trader: string;
+  isBuy: boolean; sol: number | null; amount: string; decimals: number;
+};
+const seen = new Set<string>();
+
+function handle(s: Swap, source: "live" | "refill") {
+  const id = [s.signature, s.pool, s.isBuy, s.amount].join(":");
+  if (seen.has(id)) return;
+  seen.add(id);
+  if (seen.size > 50_000) seen.delete(seen.values().next().value!); // forget the oldest
+  const tokens = s.decimals ? num(Number(s.amount) / 10 ** s.decimals) : `${s.amount} (atomic)`;
+  const size = s.sol === null ? "no SOL value" : `${num(s.sol)} SOL`;
+  console.log(iso(s.time), source, s.isBuy ? "BUY " : "SELL", size, tokens, s.token, s.signature);
+}
+
+// REST can narrow by one token, wallet, pool and exchange. For any other filter there is nothing to refill with.
+function refillQuery(): URLSearchParams | null {
+  const { tokens = [], traders = [], pools = [], dexes = [], max_sol, max_lamports } = filters;
+  if ([tokens, traders, pools, dexes].some((list) => list.length > 1)) return null;
+  if (!tokens.length && !traders.length && !pools.length) return null;
+  if (max_sol != null || max_lamports != null) return null;
+  const q = new URLSearchParams({ limit: "1000" });
+  if (tokens.length) q.set("token", tokens[0]);
+  if (traders.length) q.set("trader", traders[0]);
+  if (pools.length) q.set("pool", pools[0]);
+  if (dexes.length) q.set("dex", dexes[0]);
+  if (filters.min_sol != null) q.set("min_sol", String(filters.min_sol));
+  if (filters.min_lamports != null) q.set("min_lamports", String(filters.min_lamports));
+  if (filters.is_buy != null) q.set("is_buy", String(filters.is_buy));
+  return q;
+}
+
+async function refill(from: number) {
+  const q = refillQuery();
+  if (!q) return console.error(`Swaps since ${iso(from)} may be missing: this filter cannot be refilled.`);
+  await sleep(10_000); // let the newest swaps reach the REST API
+  q.set("start_time", String(from));
+  q.set("end_time", String(Math.floor(Date.now() / 1000)));
+  const rows: any[] = [];
+  for (let tries = 0; ; ) {
+    const res = await fetch(`${API_URL}/swaps/range?${q}`, { headers: { "X-API-Key": KEY! } });
+    if ((res.status === 429 || res.status >= 500) && tries++ < 5) {
+      await sleep(1000 * Number(res.headers.get("retry-after") ?? 2 ** tries));
+      continue;
+    }
+    if (!res.ok) throw new Error(`refill failed: HTTP ${res.status} ${await res.text()}`);
+    const page = await res.json();
+    rows.push(...page.swaps);
+    if (!page.has_more || !page.next_cursor) break;
+    q.set("cursor", page.next_cursor);
+  }
+  for (const r of rows.reverse()) { // REST answers newest first
+    handle({
+      time: r.timestamp / 1000, signature: r.signature, pool: r.pair_address, token: r.token_address, trader: r.user,
+      isBuy: r.is_buy, sol: r.sol_amount, amount: r.token_amount_atomic, decimals: r.quote_decimals,
+    }, "refill");
+  }
+}
+
+const started = Math.floor(Date.now() / 1000);
+let lastAlive = 0; // the last time we heard from the server while subscribed, in seconds
+
+// Runs one connection until it closes. Says how it ended and how long it lived.
+function connectOnce(): Promise<{ code: number; reason: string; refused: string; lived: number }> {
+  return new Promise((done) => {
+    const ws = new WebSocket(WS_URL, { headers: { Authorization: `Bearer ${KEY}` } });
+    const opened = Date.now();
+    let acks = 0;
+    let waitingForPong = false;
+    let refused = "";
+    const ping = setInterval(() => {
+      if (waitingForPong) return ws.terminate(); // the last ping got no answer
+      if (ws.readyState !== WebSocket.OPEN) return;
+      ws.send(JSON.stringify({ type: "ping" }));
+      waitingForPong = true;
+    }, 30_000);
+
+    ws.on("open", () => ws.send(JSON.stringify({ type: "subscribe", filters })));
+    ws.on("message", (raw) => {
+      const m = JSON.parse(raw.toString());
+      if (m.type === "pong") waitingForPong = false;
+      if (m.type === "error") console.error("Server error:", raw.toString());
+      if (m.type === "subscribed" && ++acks === 2) { // the first one is the greeting
+        console.error("Filter is on:", JSON.stringify(filters));
+        if (lastAlive) refill(Math.max(started, lastAlive - 60)).catch((e) => console.error(e.message));
+      }
+      if (acks < 2) return; // swaps that arrive before our filter is on
+      lastAlive = Math.floor(Date.now() / 1000);
+      if (m.type !== "swap") return; // liquidity events share this stream
+      handle({
+        time: m.timestamp, signature: m.signature, pool: m.pool_address, token: m.token_mint, trader: m.trader,
+        isBuy: m.swap_type === "buy", sol: m.sol_amount, amount: m.token_amount_atomic, decimals: m.quote_decimals,
+      }, "live");
+    });
+    ws.on("error", (e) => (refused = e.message));
+    ws.on("close", (code, reason) => {
+      clearInterval(ping);
+      done({ code, reason: reason.toString(), refused, lived: Date.now() - opened });
+    });
+  });
+}
+
+for (let wait = 1; ; ) {
+  const { code, reason, refused, lived } = await connectOnce();
+  console.error(`Closed: ${code} ${reason || refused}`);
+  // Bad filter, key revoked, closed from the dashboard, or the key was refused: trying again will not help.
+  if ([1008, 4001, 4002].includes(code) || /response: 40[013]$/.test(refused)) process.exit(1);
+  if (lived > 30_000) wait = 1;
+  if (code === 1013) wait = Math.max(wait, 10); // all your streams are in use
+  const pause = wait * (0.5 + Math.random() / 2);
+  console.error(`Reconnecting in ${pause.toFixed(1)} s`);
+  await sleep(pause * 1000);
+  wait = Math.min(wait * 2, 60);
+}
+```
+
+```python Python
+import asyncio
+import json
+import os
+import random
+import sys
+import time
+from collections import OrderedDict
+from datetime import datetime, timezone
+from decimal import Decimal
+
+import requests
+from websockets.asyncio.client import connect
+from websockets.exceptions import ConnectionClosed, InvalidHandshake, InvalidStatus
+
+KEY = os.environ.get("DEXPLOIT_API_KEY") or sys.exit("Set DEXPLOIT_API_KEY to your API key.")
+WS_URL = "wss://ws.dexploit.dev/ws/swaps"
+API_URL = "https://api.dexploit.dev"
+
+filters = json.loads(sys.argv[1]) if len(sys.argv) > 1 else {"min_sol": 10}
+
+# The server ignores names it does not know, so a typo would leave the stream unfiltered. Catch it here.
+NAMES = {"tokens", "traders", "pools", "dexes", "min_sol", "max_sol", "min_lamports", "max_lamports", "is_buy"}
+if set(filters) - NAMES:
+    sys.exit(f"Unknown filter: {set(filters) - NAMES}")
+
+seen = OrderedDict()
+started = int(time.time())
+last_alive = 0  # the last time we heard from the server while subscribed
+
+
+def iso(seconds):
+    return datetime.fromtimestamp(seconds, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def num(n, digits=15):
+    """Plain digits: 0.0000013, never 1.3e-06."""
+    return format(Decimal(f"{n:.{digits}g}"), "f")
+
+
+def handle(source, seconds, signature, pool, token, is_buy, sol, amount, decimals):
+    swap_id = (signature, pool, is_buy, amount)
+    if swap_id in seen:
+        return
+    seen[swap_id] = True
+    if len(seen) > 50_000:
+        seen.popitem(last=False)  # forget the oldest
+    tokens = num(int(amount) / 10**decimals) if decimals else f"{amount} (atomic)"
+    size = "no SOL value" if sol is None else f"{num(sol)} SOL"
+    print(iso(seconds), source, "BUY " if is_buy else "SELL", size, tokens, token, signature, flush=True)
+
+
+def refill_query():
+    """REST can narrow by one token, wallet, pool and exchange. Other filters return None."""
+    lists = {"token": "tokens", "trader": "traders", "pool": "pools", "dex": "dexes"}
+    query = {"limit": 1000}
+    for name, key in lists.items():
+        values = filters.get(key) or []
+        if len(values) > 1:
+            return None
+        if values:
+            query[name] = values[0]
+    if not {"token", "trader", "pool"} & set(query):
+        return None
+    if filters.get("max_sol") is not None or filters.get("max_lamports") is not None:
+        return None
+    for key in ("min_sol", "min_lamports"):
+        if filters.get(key) is not None:
+            query[key] = filters[key]
+    if filters.get("is_buy") is not None:
+        query["is_buy"] = "true" if filters["is_buy"] else "false"
+    return query
+
+
+def fetch_range(query):
+    rows, tries = [], 0
+    while True:
+        r = requests.get(f"{API_URL}/swaps/range", params=query, headers={"X-API-Key": KEY}, timeout=30)
+        if (r.status_code == 429 or r.status_code >= 500) and tries < 5:
+            tries += 1
+            time.sleep(float(r.headers.get("Retry-After", 2**tries)))
+            continue
+        r.raise_for_status()
+        page = r.json()
+        rows += page["swaps"]
+        if not page["has_more"] or not page.get("next_cursor"):
+            return rows
+        query["cursor"] = page["next_cursor"]
+
+
+async def refill(start):
+    query = refill_query()
+    if query is None:
+        print(f"Swaps since {iso(start)} may be missing: this filter cannot be refilled.", file=sys.stderr)
+        return
+    await asyncio.sleep(10)  # let the newest swaps reach the REST API
+    query.update(start_time=start, end_time=int(time.time()))
+    try:
+        rows = await asyncio.to_thread(fetch_range, query)
+    except requests.RequestException as e:
+        print(f"refill failed: {e}", file=sys.stderr)
+        return
+    for r in reversed(rows):  # REST answers newest first
+        handle("refill", r["timestamp"] / 1000, r["signature"], r["pair_address"], r["token_address"],
+               r["is_buy"], r["sol_amount"], r["token_amount_atomic"], r["quote_decimals"])
+
+
+async def connect_once(tasks):
+    global last_alive
+    # The library pings every 30 s and drops the connection when no answer comes within 10 s.
+    async with connect(WS_URL, additional_headers={"Authorization": f"Bearer {KEY}"},
+                       ping_interval=30, ping_timeout=10) as ws:
+        await ws.send(json.dumps({"type": "subscribe", "filters": filters}))
+        acks = 0
+        async for raw in ws:
+            m = json.loads(raw)
+            if m["type"] == "error":
+                print("Server error:", raw, file=sys.stderr)
+            if m["type"] == "subscribed":
+                acks += 1
+                if acks == 2:  # the first one is the greeting
+                    print("Filter is on:", json.dumps(filters), file=sys.stderr)
+                    if last_alive:
+                        task = asyncio.create_task(refill(max(started, last_alive - 60)))
+                        tasks.add(task)
+                        task.add_done_callback(tasks.discard)
+                    last_alive = int(time.time())
+            if acks < 2:
+                continue  # swaps that arrive before our filter is on
+            if m["type"] != "swap":
+                continue  # liquidity events share this stream
+            last_alive = int(time.time())
+            handle("live", m["timestamp"], m["signature"], m["pool_address"], m["token_mint"],
+                   m["swap_type"] == "buy", m["sol_amount"], m["token_amount_atomic"], m["quote_decimals"])
+
+
+async def main():
+    wait, tasks = 1, set()
+    while True:
+        opened, code = time.monotonic(), None
+        try:
+            await connect_once(tasks)
+            reason = "closed normally"
+        except ConnectionClosed as e:
+            code = e.rcvd.code if e.rcvd else None
+            reason = str(e)
+        except InvalidStatus as e:
+            code = e.response.status_code
+            reason = f"HTTP {code}"
+        except (OSError, TimeoutError, InvalidHandshake) as e:
+            reason = str(e)
+        print("Closed:", reason, file=sys.stderr)
+        # Bad filter, key revoked, closed from the dashboard, or the key was refused: trying again will not help.
+        if code in (1008, 4001, 4002, 400, 401, 403):
+            sys.exit(1)
+        if time.monotonic() - opened > 30:
+            wait = 1
+        if code == 1013:
+            wait = max(wait, 10)  # all your streams are in use
+        pause = wait * random.uniform(0.5, 1)
+        print(f"Reconnecting in {pause:.1f} s", file=sys.stderr)
+        await asyncio.sleep(pause)
+        wait = min(wait * 2, 60)
+
+
+try:
+    asyncio.run(main())
+except KeyboardInterrupt:
+    pass
+```
+</CodeGroup>
+
+Save it as `stream.ts` or `stream.py` and run it with your key in the environment:
+
+<CodeGroup>
+```bash TypeScript
+npm init -y && npm pkg set type=module && npm install ws tsx
+export DEXPLOIT_API_KEY='<your_key>'
+npx tsx stream.ts '{"dexes": ["pumpswap"], "min_sol": 5}'
+```
+
+```bash Python
+pip install requests 'websockets>=14'
+export DEXPLOIT_API_KEY='<your_key>'
+python stream.py '{"dexes": ["pumpswap"], "min_sol": 5}'
+```
+</CodeGroup>
+
+```text Output
+Filter is on: {"dexes":["pumpswap"],"min_sol":5}
+2026-12-27T02:44:58Z live BUY  5.011777866 SOL 3045756.70847 <token_mint> <signature>
+2026-12-27T02:44:58Z live BUY  9.651149161 SOL 7375359.918608 <token_mint> <signature>
+2026-12-27T02:44:58Z live SELL 9.65 SOL 7374621.180511 <token_mint> <signature>
+2026-12-27T02:44:58Z live BUY  7.274927169 SOL 21216915.168297 <token_mint> <signature>
+2026-12-27T02:44:58Z live SELL 6.199843367 SOL 18050159.794941 <token_mint> <signature>
+```
+
+Each line shows the time, whether the swap came live or from the refill, the side, the SOL size, the token amount, the token and the signature.
+
+A reconnect reads from 60 seconds before the last message, so the same swap can arrive twice. The program recognises it by signature, pool, side and token amount. Two identical swaps in one transaction would count as one.
+
+## Next steps
+
+- [Decode one of these swaps](/guides/decode-solana-swap-transaction) from its signature.
+- [Watch a pump.fun bonding curve](/guides/pump-fun-bonding-curve-progress) with the same stream.
+- [Get new pools and pump.fun launches](https://dexploit.dev/blog/how-to-stream-new-solana-pools-and-pump-fun-launches-over-websocket) as they appear.
+- Use [gRPC](/streaming/grpc-swaps) if you want to resume a stream from the last swap you saw.
