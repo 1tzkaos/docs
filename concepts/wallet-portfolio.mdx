@@ -1,63 +1,48 @@
 ---
 title: "Wallet portfolio"
-description: "Holdings sources, the daily portfolio chart, FIFO PnL basics, and the reserved trade-history parameters — what each wallet endpoint does."
+description: "What a Solana wallet holds, what it traded and what it is worth: the two holdings endpoints, the daily value chart and FIFO PnL."
 ---
 
-The wallet portfolio group gives you a complete picture of a single Solana wallet: what it holds right now, how it got there, and what it's worth. Seven endpoints cover on-chain holdings, trade history, a daily-value chart, realized/unrealized PnL, native SOL balance, and aggregate stats.
+The wallet portfolio endpoints tell you what one wallet holds now, what it traded, and what it is worth. For cost basis per position, use [Wallet PnL (v2)](/api-reference/wallet-pnl-v2/wallet-cost-basis-pnl-summary).
 
-## Two holdings sources
+## Two holdings endpoints
 
-The wallet group exposes two holdings endpoints with different accuracy/speed trade-offs.
+| | [`/wallets/{w}/holdings`](/api-reference/wallet-portfolio/on-chain-holdings-with-cost-basis-overlay) | [`/wallets/{w}/holdings/basic`](/api-reference/wallet-portfolio/fast-fifo-derived-holdings) |
+| --- | --- | --- |
+| Source | On-chain balances | The wallet's swaps |
+| Airdrops and transfers | Included | Missing |
+| USD values | Yes | No |
+| Speed | Slower | Faster |
+| Cached for | 30 seconds | 15 seconds |
 
-### `/wallets/{w}/holdings` — authoritative, slower
+`/holdings` adds these to each token:
 
-This endpoint reads the wallet's current on-chain token balances from an external data provider. Because it reads chain state it captures every token the wallet holds — including airdrops, transfers, and tokens bought through platforms that Dexploit doesn't index. For each token it overlays:
+- **Current value:** from the latest price, in SOL and USD.
+- **Cost basis:** worked out from the wallet's swaps, first in, first out (FIFO). A token with no swaps has `cost_basis_sol: null` and `no_cost_basis: true`.
+- **Unrealized PnL:** `current_value_sol − cost_basis_sol`, when both are known.
 
-- **Current value** — latest-candle price from Dexploit's OHLCV index, converted to USD via Dexploit's SOL/USD rate, derived from on-chain SOL/stablecoin swaps.
-- **FIFO cost-basis** — if Dexploit has swap records for this wallet and mint, it reconstructs the average cost per token using the FIFO engine. Tokens with no swap history (airdrops, off-platform transfers) get `cost_basis_sol: null` and `no_cost_basis: true`.
-- **Unrealized PnL** — `current_value_sol − cost_basis_sol`, present only when both values are known.
+If the on-chain balances cannot be read, `/holdings` answers from the wallet's swaps instead and sets `holdings_source` to `fifo_fallback`.
 
-When the on-chain balance lookup is temporarily unavailable the endpoint falls back to the FIFO-derived token list and returns `holdings_source: "fifo_fallback"` so callers can surface the appropriate caveat. It does not return a 5xx for that.
+## Trade history
 
-Response is cached 30 seconds per wallet.
+[`/wallets/{w}/trades`](/api-reference/wallet-portfolio/wallet-trade-history-with-per-trade-pnl) lists trades, newest first. `from_token` and `to_token` do the same thing: they keep only the trades of one token.
 
-### `/wallets/{w}/holdings/basic` — fast, our data only
+On Free you get the last 14 days, and an older `before` returns `403 HISTORY_WINDOW_EXCEEDED`.
 
-This endpoint runs the FIFO engine over the wallet's swap history in Dexploit's own index, with no external calls. It returns holdings with cost-basis and unrealized PnL but only for tokens the wallet traded through indexed DEXes (pump.fun, pumpswap, Raydium, Meteora, Orca). Airdrops and off-platform positions are invisible here.
+## Daily value chart
 
-Use `/holdings/basic` when you need a quick snapshot and completeness is less important than latency (~30 ms cold; cached 15 seconds per wallet).
+<Note>
+`/wallets/{w}/chart` is deprecated. Use [`/v2/pnl/wallets/{wallet}/chart`](/api-reference/wallet-pnl-v2/pnl-chart-+-summary-header), which also has realized and unrealized PnL.
+</Note>
 
-## Chart freshness
+`/wallets/{w}/chart` returns the wallet's value per day. Past days use that day's closing prices. The current day is returned as `today` with `provisional: true`, at current prices. The answer can be up to 6 minutes old; see [Stale responses](/concepts/quotas-errors#stale-responses).
 
-`/wallets/{w}/chart` returns a daily portfolio-value series, computed when you ask for it. It is deprecated: use `/v2/pnl/wallets/{wallet}/chart` for a PnL chart with a summary header.
+`value_usd` uses the **current** SOL/USD rate for every day. For historical USD values, apply your own rate to `value_sol`.
 
-When you request the chart:
+On Free the series covers the last 14 days: send no `window`, or `all`. `30d`, `90d` and `1y` return `403 HISTORY_WINDOW_EXCEEDED` ([history window](/concepts/quotas-errors#free-tier-monthly-cap-and-history-window)).
 
-1. **Closed days are returned as stored.** A past day's value does not change once it has been computed, because the wallet's swap history for that day can't change.
-2. **Missing days are computed on request.** If days are missing between the last stored point and yesterday (because the wallet hasn't been queried recently), they are computed now: the wallet's swaps up to the end of each day are replayed through the FIFO engine and the resulting holdings are priced at that day's close. They are stored, so the next request is faster.
-3. **Today is computed, not stored.** The current day hasn't closed. It appears in the response as `today` with `provisional: true`, valued at current prices rather than a daily close.
+## PnL basic: FIFO realized PnL
 
-On Free, the series covers the last 14 days: send no `window`, or `all`. `30d`, `90d` and `1y` return `403 HISTORY_WINDOW_EXCEEDED` ([history window](/concepts/quotas-errors#free-tier-monthly-cap-and-history-window)).
+[`/wallets/{w}/pnl/basic`](/api-reference/wallet-portfolio/fifo-realized-and-unrealized-pnl) matches each sell against the oldest tokens the wallet still held. It returns realized PnL, unrealized PnL on what is left, win rate and volume.
 
-Closed days never go stale. The assembled series is kept for 5 minutes, so today's point can be that old; for up to 60 seconds after that it is served at once with `X-Cache: stale` while it refreshes (see [Stale responses](/concepts/quotas-errors#stale-responses)).
-
-**USD basis note.** `value_usd` in the series uses the **current** SOL/USD rate for all points, including historical ones. Dexploit does not keep a daily SOL/USD history. If you need historically accurate USD values, apply your own SOL/USD rate to `value_sol`, which is computed from actual historical prices.
-
-## PnL basic — FIFO realized PnL
-
-`/wallets/{w}/pnl/basic` runs a FIFO lot-matching engine over the wallet's swap history: buy lots are pushed in time order; each sell matches against the earliest open lots and realizes `proceeds − cost_matched`. The result includes realized PnL, unrealized PnL on remaining lots, win rate, and volume.
-
-The response always includes a `warning` field stating that this is basic FIFO realized PnL.
-
-FIFO is a good approximation for single-wallet trading activity, but it misses cross-wallet position transfers and is not suitable for tax calculations. For position-level cost basis use `GET /v2/pnl/wallets/{wallet}`.
-
-## Reserved parameters on trade history
-
-On Free, `/wallets/{w}/trades` lists the last 14 days only, and an older `before` returns `403 HISTORY_WINDOW_EXCEEDED`.
-
-`/wallets/{w}/trades` accepts `hide_arb` and `parse_jupiter` query parameters. They are reserved: they are accepted without error but currently have no effect. The response includes a `coverage_note` saying so.
-
-- **`hide_arb`** — reserved.
-- **`parse_jupiter`** — reserved.
-
-`from_token` and `to_token` both filter on the swap's token mint.
+It does not see transfers between wallets, and it is not suitable for tax. The response always carries a `warning` that says so.

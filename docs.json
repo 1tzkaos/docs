@@ -2,15 +2,13 @@
   "$schema": "https://mintlify.com/docs.json",
   "theme": "mint",
   "name": "Dexploit",
-  "description": "Real-time and historical Solana DEX data: swap streams, swap-event OHLCV candles, token intel, wallet tagging, and pump.fun lifecycle events. Built for dApp teams, dashboards, and data builders who'd rather skip the parsing tax.",
+  "description": "Real-time and historical Solana DEX data: live swaps, OHLCV candles, token and holder data, wallet tags, wallet PnL and new token launches.",
   "metadata": {
     "og:site_name": "Dexploit Docs",
     "og:type": "website",
-    "og:image": "/logo/light.png",
     "og:locale": "en_US",
     "twitter:card": "summary_large_image",
     "twitter:site": "@DexploitDev",
-    "twitter:image": "/logo/light.png",
     "robots": "index, follow",
     "googlebot": "index, follow, max-image-preview:large, max-snippet:-1",
     "article:author": "Dexploit"
@@ -22,9 +20,9 @@
     }
   },
   "colors": {
-    "primary": "#FFFFFF",
+    "primary": "#0A0A0A",
     "light": "#FFFFFF",
-    "dark": "#0A0A0A"
+    "dark": "#333333"
   },
   "favicon": "/favicon.ico",
   "navigation": {
@@ -40,6 +38,14 @@
               "authentication",
               "mcp-server",
               "changelog"
+            ]
+          },
+          {
+            "group": "Guides",
+            "pages": [
+              "guides/filter-solana-swap-stream",
+              "guides/decode-solana-swap-transaction",
+              "guides/pump-fun-bonding-curve-progress"
             ]
           },
           {
@@ -77,21 +83,6 @@
         "tab": "API reference",
         "groups": [
           {
-            "group": "Pairs",
-            "openapi": "api-reference/openapi.json",
-            "pages": [
-              "GET /api/v1/pairs"
-            ]
-          },
-          {
-            "group": "Candles (OHLCV)",
-            "openapi": "api-reference/openapi.json",
-            "pages": [
-              "GET /api/v1/candles",
-              "GET /api/v1/candles/latest"
-            ]
-          },
-          {
             "group": "Swaps",
             "openapi": "api-reference/openapi.json",
             "pages": [
@@ -104,17 +95,18 @@
             ]
           },
           {
-            "group": "Stats & trends",
+            "group": "Candles (OHLCV)",
             "openapi": "api-reference/openapi.json",
             "pages": [
-              "GET /stats/global",
-              "GET /stats/trader/{wallet}",
-              "GET /stats/token/{mint}",
-              "GET /stats/tokens",
-              "GET /trending",
-              "GET /api/v1/top-movers",
-              "GET /api/v1/protocols",
-              "GET /api/v1/stats"
+              "GET /api/v1/candles",
+              "GET /api/v1/candles/latest"
+            ]
+          },
+          {
+            "group": "Pairs",
+            "openapi": "api-reference/openapi.json",
+            "pages": [
+              "GET /api/v1/pairs"
             ]
           },
           {
@@ -127,6 +119,7 @@
               "GET /tokens/{mint}/intel",
               "GET /tokens/{mint}/holders",
               "GET /tokens/{mint}/holders/top",
+              "GET /tokens/{mint}/concentration",
               "GET /tokens/{mint}/snipers",
               "GET /tokens/{mint}/insiders",
               "GET /tokens/{mint}/smart-money",
@@ -142,16 +135,10 @@
             ]
           },
           {
-            "group": "Price",
+            "group": "Price & charts",
             "openapi": "api-reference/openapi.json",
             "pages": [
-              "GET /price/multi"
-            ]
-          },
-          {
-            "group": "Charts & price history",
-            "openapi": "api-reference/openapi.json",
-            "pages": [
+              "GET /price/multi",
               "GET /price/history",
               "GET /price/history/timestamp",
               "GET /price/history/range",
@@ -170,24 +157,49 @@
             ]
           },
           {
-            "group": "Wallet portfolio",
+            "group": "Screener",
             "openapi": "api-reference/openapi.json",
             "pages": [
-              "GET /wallets/{w}/holdings",
-              "GET /wallets/{w}/holdings/basic",
-              "GET /wallets/{w}/trades",
-              "GET /wallets/{w}/chart",
-              "GET /wallets/{w}/pnl/basic",
-              "GET /wallets/{w}/sol-balance",
-              "GET /wallets/{w}/stats"
+              "POST /screener",
+              "GET /search",
+              "GET /exchange-traders",
+              "GET /bot-traders"
             ]
           },
           {
-            "group": "Account",
+            "group": "Stats & trends",
             "openapi": "api-reference/openapi.json",
             "pages": [
-              "GET /credits",
-              "GET /subscription"
+              "GET /stats/global",
+              "GET /stats/trader/{wallet}",
+              "GET /stats/token/{mint}",
+              "GET /stats/tokens",
+              "GET /trending",
+              "GET /api/v1/top-movers",
+              "GET /api/v1/protocols",
+              "GET /api/v1/stats"
+            ]
+          },
+          {
+            "group": "Pump lifecycle",
+            "openapi": "api-reference/openapi.json",
+            "pages": [
+              "GET /pump-lifecycle"
+            ]
+          },
+          {
+            "group": "Pool events",
+            "openapi": "api-reference/openapi.json",
+            "pages": [
+              "GET /pool-events"
+            ]
+          },
+          {
+            "group": "Rugs",
+            "openapi": "api-reference/openapi.json",
+            "pages": [
+              "GET /rugs",
+              "GET /tokens/{mint}/rugs"
             ]
           },
           {
@@ -197,16 +209,6 @@
               "GET /wallets/{wallet}/tags",
               "GET /tokens/{mint}/wallet-tag-counts",
               "GET /deployer/{wallet}"
-            ]
-          },
-          {
-            "group": "Screener",
-            "openapi": "api-reference/openapi.json",
-            "pages": [
-              "POST /screener",
-              "GET /search",
-              "GET /exchange-traders",
-              "GET /bot-traders"
             ]
           },
           {
@@ -230,6 +232,19 @@
             ]
           },
           {
+            "group": "Wallet portfolio",
+            "openapi": "api-reference/openapi.json",
+            "pages": [
+              "GET /wallets/{w}/holdings",
+              "GET /wallets/{w}/holdings/basic",
+              "GET /wallets/{w}/trades",
+              "GET /wallets/{w}/chart",
+              "GET /wallets/{w}/pnl/basic",
+              "GET /wallets/{w}/sol-balance",
+              "GET /wallets/{w}/stats"
+            ]
+          },
+          {
             "group": "Leaderboards & KOLs",
             "openapi": "api-reference/openapi.json",
             "pages": [
@@ -241,46 +256,17 @@
             ]
           },
           {
-            "group": "Pool events",
+            "group": "Account",
             "openapi": "api-reference/openapi.json",
             "pages": [
-              "GET /pool-events"
-            ]
-          },
-          {
-            "group": "Rugs",
-            "openapi": "api-reference/openapi.json",
-            "pages": [
-              "GET /rugs",
-              "GET /tokens/{mint}/rugs"
-            ]
-          },
-          {
-            "group": "Pump lifecycle",
-            "openapi": "api-reference/openapi.json",
-            "pages": [
-              "GET /pump-lifecycle"
+              "GET /credits",
+              "GET /subscription"
             ]
           },
           {
             "group": "GraphQL",
             "pages": [
               "api-reference/graphql"
-            ]
-          }
-        ]
-      },
-      {
-        "tab": "Webstreams",
-        "groups": [
-          {
-            "group": "Guides",
-            "pages": [
-              "streaming/websocket",
-              "streaming/ohlcv",
-              "streaming/grpc",
-              "streaming/grpc-swaps",
-              "streaming/reconnect-backpressure"
             ]
           }
         ]
@@ -320,7 +306,7 @@
     "primary": {
       "type": "button",
       "label": "Get API Key",
-      "href": "https://dexploit.dev/register"
+      "href": "https://www.dexploit.dev/register"
     }
   },
   "contextual": {
@@ -344,6 +330,11 @@
   },
   "redirects": [
     {
+      "source": "/api-reference/pump-lifecycle/pumpfun-token-lifecycle-events",
+      "destination": "/api-reference/pump-lifecycle/bonding-curve-token-lifecycle-events",
+      "permanent": true
+    },
+    {
       "source": "/api-reference/tokens/bundler-wallets-for-a-mint-stub",
       "destination": "/api-reference/tokens/bundler-wallets-for-a-mint",
       "permanent": true
@@ -361,6 +352,21 @@
     {
       "source": "/api-reference/wallet-portfolio/fast-fifo-derived-holdings-no-shyft",
       "destination": "/api-reference/wallet-portfolio/fast-fifo-derived-holdings",
+      "permanent": true
+    },
+    {
+      "source": "/api-reference/tokens/token-risk-score-glass-box",
+      "destination": "/api-reference/tokens/token-risk-score",
+      "permanent": true
+    },
+    {
+      "source": "/api-reference/tokens/newest-tokens-by-creation-time",
+      "destination": "/api-reference/tokens/newest-tokens",
+      "permanent": true
+    },
+    {
+      "source": "/api-reference/account/rps-tier-usage-snapshot",
+      "destination": "/api-reference/account/plan-limits-and-usage",
       "permanent": true
     }
   ]

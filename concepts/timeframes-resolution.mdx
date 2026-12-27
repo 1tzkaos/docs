@@ -18,9 +18,7 @@ Pass one of these strings as the `timeframe` query parameter on candle endpoints
 | `4h` | |
 | `1d` | One day, UTC-aligned. |
 
-Every timeframe is stored and served directly, with no resampling at request time, so larger timeframes return as fast as `1m`.
-
-Anything else (`2m`, `30m`, etc.) returns 400.
+Anything else (`2m`, `30m`) returns 400. Short timeframes are kept for a limited time; see [How long candles are kept](/concepts/coverage#how-long-candles-are-kept).
 
 ## Bar alignment
 
@@ -34,7 +32,14 @@ The `timestamp` field on a candle is the **start** of the bar.
 
 ## Timestamps
 
-Every timestamp on the API is ISO-8601 UTC, e.g., `2026-05-09T12:34:00Z`. When you pass `start` and `end` to `/api/v1/candles`, send ISO-8601 strings.
+All times are UTC. The format depends on the endpoint:
+
+| Where | Format |
+| --- | --- |
+| `/api/v1/candles`, `/api/v1/candles/latest`, `/ws/ohlcv` | ISO 8601, for example `2026-05-09T12:34:00Z`. Send `start` and `end` this way too. |
+| `/price/history*`, `/chart/{token}`, the [actor charts](/concepts/actor-charts), `/pool-events` (also `before`), swaps in REST answers and every field ending in `_ms` | Unix milliseconds |
+| `start_time` and `end_time` on `/swaps/range`, swap frames on `/ws/swaps`, `/pump-lifecycle` (also `before`), `created_at`, `launch_at` and `graduated_at` | Unix seconds |
+| `from` and `to` on `/v2/pnl/*` | A date, for example `2026-05-09` |
 
 ## Limits
 
@@ -43,8 +48,8 @@ Every timestamp on the API is ISO-8601 UTC, e.g., `2026-05-09T12:34:00Z`. When y
 | `/api/v1/candles` | 1,000 | 10,000 |
 | `/api/v1/candles/latest` | 100 | 10,000 |
 
-If `end` is omitted on `/api/v1/candles`, the server snaps to a 30-second-aligned "now" so consecutive live queries hit the cache. To pull a precise instantaneous range, set both `start` and `end` explicitly.
+Without `end`, `/api/v1/candles` ends at about now. Set `start` and `end` for an exact range.
 
 ## Resolution on the price endpoints
 
-`/price/history`, `/price/history/range`, and `/chart/{token}` all accept `?resolution=1m|5m|1h|1d`. `/price/history/timestamp` is always 1m (highest precision). `/tokens/{mint}/ath` uses daily candles only.
+`/price/history`, `/price/history/range`, and `/chart/{token}` all accept `?resolution=1m|5m|1h|1d`. `/price/history/timestamp` always uses `1m`.

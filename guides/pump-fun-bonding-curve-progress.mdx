@@ -1,0 +1,255 @@
+---
+title: "Pump.fun bonding curve progress for a token"
+description: "Get the bonding curve progress of a pump.fun token as a percentage and in SOL to go, once over REST or live over WebSocket."
+---
+
+A new pump.fun token trades on a bonding curve. When every token on the curve has been sold, the token graduates and moves to a regular pool. The progress percentage tells you how far along it is, and you can work it out from a single trade.
+
+You need an [API key](https://dexploit.dev/register). The Free tier works for this page.
+
+## Get the last trade on the curve
+
+```bash
+curl -H 'X-API-Key: <your_key>' \
+  'https://api.dexploit.dev/swaps?token=<token_mint>&dex=pumpfun&limit=1'
+```
+
+Each pump.fun swap carries the state of the curve right after the trade:
+
+| Field | What it holds |
+| --- | --- |
+| `real_sol_reserves_lamports` | SOL paid into the curve so far, in lamports |
+| `real_token_reserves_atomic` | Tokens still for sale on the curve |
+| `virtual_sol_reserves_lamports` | The SOL number the curve uses to set the price |
+| `virtual_token_reserves_atomic` | The token number the curve uses to set the price |
+
+## Work out the percentage
+
+First find what the remaining tokens would cost if someone bought all of them now. Then compare that with the SOL already paid in:
+
+```text
+sol_to_go = virtual_sol * real_tokens / (virtual_tokens - real_tokens)
+progress  = real_sol / (real_sol + sol_to_go) * 100
+```
+
+On a standard curve the two SOL amounts add up to about 85 SOL, so you will often see progress written as SOL raised divided by 85. Some curves have a different total. One example is a token in pump.fun's Mayhem mode, where an automated trader also moves the reserves. The formula above reads the total from the curve itself and works for both.
+
+`sol_to_go` leaves out trading fees.
+
+Some curves are paid in a token other than SOL. For those `quote_mint` is not empty, and the SOL fields cannot be used this way.
+
+## Watch it live
+
+The [swap stream](/guides/filter-solana-swap-stream) uses the same field names, so the same calculation works on each new trade:
+
+```json
+{
+  "type": "subscribe",
+  "filters": { "tokens": ["<token_mint>"], "dexes": ["pumpfun", "pumpswap"] }
+}
+```
+
+PumpSwap is in the filter because graduated tokens trade there. The first `pumpswap` swap means the token has left the curve.
+
+## Find tokens close to graduating
+
+If you do not have a token yet, ask for the pump.fun tokens that are at 80% or more and traded in the last 24 hours:
+
+```bash
+curl -H 'X-API-Key: <your_key>' \
+  'https://api.dexploit.dev/tokens/multi/graduating?venue=pumpfun&limit=10'
+```
+
+Here the percentage is already in the answer, as `bonding_pct` from 0 to 100. Anyone can create a token and copy a known name, so work with the mint address and treat the name as text its creator chose.
+
+## The program
+
+With a token mint it prints the current progress and then a line for each new trade, until the token trades on PumpSwap. Without one it prints the list of tokens close to graduating.
+
+<CodeGroup>
+```typescript TypeScript
+import WebSocket from "ws";
+
+const KEY = process.env.DEXPLOIT_API_KEY;
+if (!KEY) throw new Error("Set DEXPLOIT_API_KEY to your API key.");
+const API_URL = "https://api.dexploit.dev";
+const WS_URL = "wss://ws.dexploit.dev/ws/swaps";
+
+async function get(path: string): Promise<any> {
+  const res = await fetch(API_URL + path, { headers: { "X-API-Key": KEY! } });
+  if (!res.ok) throw new Error(`HTTP ${res.status} ${await res.text()}`);
+  return res.json();
+}
+
+// Works on a swap from the REST API and on a swap from the stream: both use the same names for the reserves.
+function curve(s: any): { percent: number; solLeft: number } | null {
+  if (s.quote_mint) return null; // a curve that is not paid in SOL
+  const paidIn = Number(s.real_sol_reserves_lamports);
+  const virtualSol = Number(s.virtual_sol_reserves_lamports);
+  const virtualTokens = Number(s.virtual_token_reserves_atomic);
+  const tokensLeft = Number(s.real_token_reserves_atomic);
+  if (!(virtualSol > 0) || !(virtualTokens > tokensLeft)) return null;
+  const left = (virtualSol * tokensLeft) / (virtualTokens - tokensLeft); // cost of every token still on the curve
+  if (paidIn + left <= 0) return null;
+  return { percent: (100 * paidIn) / (paidIn + left), solLeft: left / 1e9 };
+}
+
+function show(label: string, seconds: number, s: any) {
+  const c = curve(s);
+  const text = c ? `${c.percent.toFixed(2)}%, ${c.solLeft.toFixed(3)} SOL to go` : "no SOL curve on this swap";
+  console.log(new Date(seconds * 1000).toISOString().replace(".000Z", "Z"), label, text);
+}
+
+const mint = process.argv[2];
+if (!mint) {
+  const { results } = await get("/tokens/multi/graduating?venue=pumpfun&limit=10");
+  for (const t of results) console.log(t.mint, `${Number(t.bonding_pct).toFixed(2)}%`, t.symbol);
+  process.exit();
+}
+
+const { swaps } = await get(`/swaps?token=${mint}&dex=pumpfun&limit=1`);
+if (!swaps.length) {
+  console.log("No pump.fun curve trade found for this token.");
+  process.exit();
+}
+show("last trade", swaps[0].timestamp / 1000, swaps[0]);
+
+const ws = new WebSocket(WS_URL, { headers: { Authorization: `Bearer ${KEY}` } });
+let acks = 0;
+ws.on("open", () => {
+  ws.send(JSON.stringify({ type: "subscribe", filters: { tokens: [mint], dexes: ["pumpfun", "pumpswap"] } }));
+  setInterval(() => ws.send(JSON.stringify({ type: "ping" })), 30_000);
+});
+ws.on("message", (raw) => {
+  const m = JSON.parse(raw.toString());
+  if (m.type === "subscribed") acks++;
+  if (acks < 2 || m.type !== "swap") return;
+  if (m.dex === "pumpswap") {
+    console.log("Trading on PumpSwap: the token has left the curve.");
+    ws.close();
+    return;
+  }
+  show(m.swap_type, m.timestamp, m);
+});
+ws.on("error", (e) => console.error(e.message));
+ws.on("close", (code) => process.exit(code === 1005 || code === 1000 ? 0 : 1));
+```
+
+```python Python
+import asyncio
+import json
+import os
+import sys
+from datetime import datetime, timezone
+
+import requests
+from websockets.asyncio.client import connect
+
+KEY = os.environ.get("DEXPLOIT_API_KEY") or sys.exit("Set DEXPLOIT_API_KEY to your API key.")
+API_URL = "https://api.dexploit.dev"
+WS_URL = "wss://ws.dexploit.dev/ws/swaps"
+
+
+def get(path):
+    r = requests.get(API_URL + path, headers={"X-API-Key": KEY}, timeout=30)
+    if not r.ok:
+        sys.exit(f"HTTP {r.status_code} {r.text}")
+    return r.json()
+
+
+def curve(s):
+    """Percent done and SOL to go. Works on a REST swap and on a stream swap: the reserves have the same names."""
+    if s.get("quote_mint"):
+        return None  # a curve that is not paid in SOL
+    paid_in = int(s["real_sol_reserves_lamports"] or 0)
+    virtual_sol = int(s["virtual_sol_reserves_lamports"] or 0)
+    virtual_tokens = int(s["virtual_token_reserves_atomic"] or 0)
+    tokens_left = int(s["real_token_reserves_atomic"] or 0)
+    if virtual_sol <= 0 or virtual_tokens <= tokens_left:
+        return None
+    left = virtual_sol * tokens_left / (virtual_tokens - tokens_left)  # cost of every token still on the curve
+    if paid_in + left <= 0:
+        return None
+    return 100 * paid_in / (paid_in + left), left / 1e9
+
+
+def show(label, seconds, s):
+    c = curve(s)
+    text = f"{c[0]:.2f}%, {c[1]:.3f} SOL to go" if c else "no SOL curve on this swap"
+    print(datetime.fromtimestamp(seconds, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), label, text, flush=True)
+
+
+async def watch(mint):
+    async with connect(WS_URL, additional_headers={"Authorization": f"Bearer {KEY}"}, ping_interval=30) as ws:
+        await ws.send(json.dumps({"type": "subscribe",
+                                  "filters": {"tokens": [mint], "dexes": ["pumpfun", "pumpswap"]}}))
+        acks = 0
+        async for raw in ws:
+            m = json.loads(raw)
+            if m["type"] == "subscribed":
+                acks += 1
+            if acks < 2 or m["type"] != "swap":
+                continue
+            if m["dex"] == "pumpswap":
+                print("Trading on PumpSwap: the token has left the curve.")
+                return
+            show(m["swap_type"], m["timestamp"], m)
+
+
+if len(sys.argv) < 2:
+    for t in get("/tokens/multi/graduating?venue=pumpfun&limit=10")["results"]:
+        print(t["mint"], f"{t['bonding_pct']:.2f}%", t["symbol"])
+    sys.exit()
+
+mint = sys.argv[1]
+swaps = get(f"/swaps?token={mint}&dex=pumpfun&limit=1")["swaps"]
+if not swaps:
+    sys.exit("No pump.fun curve trade found for this token.")
+show("last trade", swaps[0]["timestamp"] / 1000, swaps[0])
+try:
+    asyncio.run(watch(mint))
+except KeyboardInterrupt:
+    pass
+```
+</CodeGroup>
+
+<CodeGroup>
+```bash TypeScript
+npm init -y && npm pkg set type=module && npm install ws tsx
+export DEXPLOIT_API_KEY='<your_key>'
+npx tsx curve.ts
+npx tsx curve.ts <token_mint>
+```
+
+```bash Python
+pip install requests 'websockets>=14'
+export DEXPLOIT_API_KEY='<your_key>'
+python curve.py
+python curve.py <token_mint>
+```
+</CodeGroup>
+
+Without a mint you get the list. These are the first five lines, with the mints replaced and the token symbols left out:
+
+```text Output
+<token_mint> 85.83%
+<token_mint> 85.75%
+<token_mint> 85.75%
+<token_mint> 84.35%
+<token_mint> 83.10%
+```
+
+With a mint, the first line is the last trade on the curve. Each new trade then adds a line in the same form, starting with `buy` or `sell`:
+
+```text Output
+2026-12-27T02:45:42Z last trade 99.59%, 0.001 SOL to go
+```
+
+The total of this curve is far below 85 SOL, so 0.41% is only about 0.001 SOL.
+
+The program stops when its connection closes. For something that runs all day, take the reconnect code from [Filter a live Solana swap stream](/guides/filter-solana-swap-stream#a-client-that-reconnects).
+
+## Next steps
+
+- [Get new, graduating and graduated pump.fun tokens](https://dexploit.dev/blog/how-to-get-new-graduating-graduated-pump-fun-tokens-api) as lists and live rooms.
+- [Track graduations in Python](https://dexploit.dev/blog/pump-fun-graduation-api-python), including the first hour after the move.

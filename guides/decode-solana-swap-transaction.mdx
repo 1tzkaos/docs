@@ -1,0 +1,299 @@
+---
+title: "Decode a Solana swap from its transaction signature"
+description: "Turn a Solana transaction signature into readable swaps: exchange, pool, token amounts, SOL amount and price, with TypeScript and Python code."
+---
+
+A Solana transaction holds instructions and balance changes. To learn from it that a wallet sold one token for 3 SOL, you would have to decode each exchange program yourself. If you already have the signature, one request returns the decoded swaps.
+
+You need an [API key](https://dexploit.dev/register). The Free tier covers transactions from the last 14 days.
+
+## Look up one signature
+
+```bash
+curl -H 'X-API-Key: <your_key>' \
+  'https://api.dexploit.dev/swaps/<signature>'
+```
+
+The answer has a `swaps` list, because one transaction can hold several swaps. A route from one token to another through SOL is two swaps: a sell and a buy. The transaction below also has two, a buy by one wallet and a sell of the same token by another. The answer is shortened to the fields most programs need.
+
+```json
+{
+  "signature": "<signature>",
+  "swaps": [
+    {
+      "is_buy": true,
+      "token_address": "<token_mint>",
+      "token_amount_atomic": "7375359918608",
+      "quote_decimals": 6,
+      "sol_amount": 9.651149161,
+      "price_sol": 1.3085665333633677e-6,
+      "dex": 2,
+      "pair_address": "<pool_address>",
+      "user": "<wallet_1>",
+      "timestamp": 1798339498000
+    },
+    {
+      "is_buy": false,
+      "token_address": "<token_mint>",
+      "token_amount_atomic": "7374621180511",
+      "quote_decimals": 6,
+      "sol_amount": 9.65,
+      "price_sol": 1.3085417899840296e-6,
+      "dex": 2,
+      "pair_address": "<pool_address>",
+      "user": "<wallet_2>",
+      "timestamp": 1798339498000
+    }
+  ]
+}
+```
+
+## Read the swap
+
+| Field | What it holds |
+| --- | --- |
+| `is_buy` | `true` when the wallet bought the token, `false` when it sold |
+| `token_address` | The token that was bought or sold |
+| `token_amount_atomic` | Token amount as a string, before decimals |
+| `quote_decimals` | The decimals of that token, despite the name. `0` means we do not know them. |
+| `sol_amount` | The SOL side in whole SOL, or `null` when there is no SOL value |
+| `price_sol` | SOL per token in this trade, or `null` |
+| `dex` | The exchange, as a number from 1 to 10 |
+| `pair_address` | The pool |
+| `user` | The wallet that made the swap. It can differ between swaps of one transaction, and from the wallet that paid the fee. |
+| `timestamp` | Unix time in milliseconds |
+
+The token amount people expect to see is `token_amount_atomic` divided by 10 to the power of `quote_decimals`.
+
+The `dex` numbers are 1 `pumpfun`, 2 `pumpswap`, 3 `raydium_amm`, 4 `raydium_clmm`, 5 `raydium_cpmm`, 6 `orca`, 7 `meteora_damm_v2`, 8 `meteora_dbc`, 9 `meteora_dlmm` and 10 `meteora_pools`.
+
+## Pools that are not priced in SOL
+
+A token can also trade against USDC or another token. Then `quote_mint` holds the address of that other token, and the real amount paid is `quote_amount` divided by 10 to the power of `quote_mint_decimals`. For a SOL pool `quote_mint` is empty.
+
+On such a swap `sol_amount` is a value we converted (`converted` is `1`) or `null`. Use `quote_amount` when you need what the wallet paid.
+
+## What the whole transaction did
+
+With several swaps, add them up per wallet and token. A buy adds the token and takes away what was paid. A sell does the reverse. In a route through SOL the SOL amounts mostly cancel out, and what remains is the first token going out and the last one coming in.
+
+The list comes in the same order on every request, but swaps on different exchanges are not always listed in the order they ran.
+
+The sum covers the swaps themselves. The network fee, tips and exchange fees taken outside the pool are not in it.
+
+## The program
+
+It takes a signature, prints each swap, and then prints the net result of each wallet. Without a signature it picks a recent transaction, if possible one with two swaps.
+
+<CodeGroup>
+```typescript TypeScript
+const KEY = process.env.DEXPLOIT_API_KEY;
+if (!KEY) throw new Error("Set DEXPLOIT_API_KEY to your API key.");
+const API_URL = "https://api.dexploit.dev";
+const DEX = ["?", "pumpfun", "pumpswap", "raydium_amm", "raydium_clmm", "raydium_cpmm", "orca",
+  "meteora_damm_v2", "meteora_dbc", "meteora_dlmm", "meteora_pools"];
+
+const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
+
+// Plain digits: 0.0000013, never 1.3e-6.
+const num = (n: number, digits = 15) => n.toLocaleString("en-US", { maximumSignificantDigits: digits, useGrouping: false });
+
+async function get(path: string): Promise<any> {
+  for (let tries = 0; ; tries++) {
+    const res = await fetch(API_URL + path, { headers: { "X-API-Key": KEY! } });
+    if (res.ok) return res.json();
+    // 429 and 503 mean "ask again later". A brand-new swap can answer 404 for about a second.
+    if ([404, 429, 503].includes(res.status) && tries < 4) {
+      await sleep(1000 * (res.status === 404 ? 1 : Number(res.headers.get("retry-after") ?? 2 ** tries)));
+      continue;
+    }
+    console.error(`HTTP ${res.status} ${await res.text()}`);
+    process.exit(1);
+  }
+}
+
+// With no signature given, take one from the newest swaps, if possible one that went through two pools.
+async function pickSignature(): Promise<string> {
+  const { swaps } = await get("/swaps?limit=100");
+  const signatures: string[] = swaps.map((s: any) => s.signature);
+  return signatures.find((s, i) => signatures.indexOf(s) !== i) ?? signatures[0];
+}
+
+const signature = process.argv[2] ?? (await pickSignature());
+const { swaps } = await get(`/swaps/${signature}`);
+console.log(`${signature}\n${swaps.length} swap(s)\n`);
+
+const net = new Map<string, Map<string, number>>(); // per wallet: what it gained (+) or paid (-) of each token
+let complete = true;
+function add(wallet: string, mint: string, amount: number) {
+  const sums = net.get(wallet) ?? new Map<string, number>();
+  net.set(wallet, sums.set(mint, (sums.get(mint) ?? 0) + amount));
+}
+
+for (const s of swaps) {
+  const sign = s.is_buy ? 1 : -1;
+  const tokens = Number(s.token_amount_atomic) / 10 ** s.quote_decimals; // quote_decimals belongs to the token
+  const paidIn = s.quote_mint || "SOL"; // empty means a SOL pool
+  const paid: number | null = !s.quote_mint ? s.sol_amount
+    : s.quote_amount && s.quote_mint_decimals ? Number(s.quote_amount) / 10 ** s.quote_mint_decimals : null;
+
+  const amount = s.quote_decimals ? num(tokens) : `${s.token_amount_atomic} (atomic)`;
+  const price = s.price_sol == null ? "price unknown" : `${num(s.price_sol, 9)} SOL per token`;
+
+  console.log(`${s.is_buy ? "BUY " : "SELL"} on ${DEX[s.dex] ?? s.dex} by ${s.user}`);
+  console.log(`  ${amount} of ${s.token_address}`);
+  console.log(`  for ${paid === null ? "an unknown amount of" : num(paid)} ${paidIn}, ${price}\n`);
+
+  if (!s.quote_decimals || paid === null) {
+    complete = false; // an amount we cannot scale
+    continue;
+  }
+  add(s.user, s.token_address, sign * tokens);
+  add(s.user, paidIn, -sign * paid);
+}
+
+if (complete) {
+  for (const [wallet, sums] of net) {
+    console.log(`Net result of ${wallet}`);
+    for (const [mint, sum] of sums) {
+      const amount = Math.round(sum * 1e9) / 1e9 + 0; // drops rounding noise
+      console.log(`  ${amount > 0 ? "+" : ""}${num(amount)} ${mint}`);
+    }
+  }
+} else {
+  console.log("No net result: one of the swaps has an amount without known decimals.");
+}
+```
+
+```python Python
+import os
+import sys
+import time
+from collections import defaultdict
+from decimal import Decimal
+
+import requests
+
+KEY = os.environ.get("DEXPLOIT_API_KEY") or sys.exit("Set DEXPLOIT_API_KEY to your API key.")
+API_URL = "https://api.dexploit.dev"
+DEX = ["?", "pumpfun", "pumpswap", "raydium_amm", "raydium_clmm", "raydium_cpmm", "orca",
+       "meteora_damm_v2", "meteora_dbc", "meteora_dlmm", "meteora_pools"]
+
+
+def num(n, digits=15):
+    """Plain digits: 0.0000013, never 1.3e-06."""
+    return format(Decimal(f"{n:.{digits}g}"), "f")
+
+
+def get(path):
+    for tries in range(5):
+        r = requests.get(API_URL + path, headers={"X-API-Key": KEY}, timeout=30)
+        if r.ok:
+            return r.json()
+        # 429 and 503 mean "ask again later". A brand-new swap can answer 404 for about a second.
+        if r.status_code not in (404, 429, 503) or tries == 4:
+            break
+        time.sleep(1 if r.status_code == 404 else float(r.headers.get("Retry-After", 2**tries)))
+    sys.exit(f"HTTP {r.status_code} {r.text}")
+
+
+def pick_signature():
+    """Take one from the newest swaps, if possible one that went through two pools."""
+    signatures = [s["signature"] for s in get("/swaps?limit=100")["swaps"]]
+    return next((s for s in signatures if signatures.count(s) > 1), signatures[0])
+
+
+signature = sys.argv[1] if len(sys.argv) > 1 else pick_signature()
+swaps = get(f"/swaps/{signature}")["swaps"]
+print(f"{signature}\n{len(swaps)} swap(s)\n")
+
+net = defaultdict(lambda: defaultdict(float))  # per wallet: what it gained (+) or paid (-) of each token
+complete = True
+
+for s in swaps:
+    sign = 1 if s["is_buy"] else -1
+    tokens = int(s["token_amount_atomic"]) / 10 ** s["quote_decimals"]  # quote_decimals belongs to the token
+    paid_in = s.get("quote_mint") or "SOL"  # empty means a SOL pool
+    if paid_in == "SOL":
+        paid = s["sol_amount"]
+    elif s.get("quote_amount") and s.get("quote_mint_decimals"):
+        paid = int(s["quote_amount"]) / 10 ** s["quote_mint_decimals"]
+    else:
+        paid = None
+    dex = DEX[s["dex"]] if s["dex"] < len(DEX) else s["dex"]
+    amount = num(tokens) if s["quote_decimals"] else f"{s['token_amount_atomic']} (atomic)"
+    price = "price unknown" if s["price_sol"] is None else f"{num(s['price_sol'], 9)} SOL per token"
+
+    print(f"{'BUY ' if s['is_buy'] else 'SELL'} on {dex} by {s['user']}")
+    print(f"  {amount} of {s['token_address']}")
+    print(f"  for {'an unknown amount of' if paid is None else num(paid)} {paid_in}, {price}\n")
+
+    if not s["quote_decimals"] or paid is None:
+        complete = False  # an amount we cannot scale
+        continue
+    net[s["user"]][s["token_address"]] += sign * tokens
+    net[s["user"]][paid_in] -= sign * paid
+
+if complete:
+    for wallet, sums in net.items():
+        print(f"Net result of {wallet}")
+        for mint, total in sums.items():
+            amount = round(total, 9) + 0  # drops rounding noise
+            print(f"  {'+' if amount > 0 else ''}{num(amount)} {mint}")
+else:
+    print("No net result: one of the swaps has an amount without known decimals.")
+```
+</CodeGroup>
+
+<CodeGroup>
+```bash TypeScript
+npm init -y && npm pkg set type=module && npm install tsx
+export DEXPLOIT_API_KEY='<your_key>'
+npx tsx swap.ts
+```
+
+```bash Python
+pip install requests
+export DEXPLOIT_API_KEY='<your_key>'
+python swap.py
+```
+</CodeGroup>
+
+```text Output
+<signature>
+2 swap(s)
+
+BUY  on pumpswap by <wallet_1>
+  7375359.918608 of <token_mint>
+  for 9.651149161 SOL, 0.00000130856653 SOL per token
+
+SELL on pumpswap by <wallet_2>
+  7374621.180511 of <token_mint>
+  for 9.65 SOL, 0.00000130854179 SOL per token
+
+Net result of <wallet_1>
+  +7375359.918608 <token_mint>
+  -9.651149161 SOL
+Net result of <wallet_2>
+  -7374621.180511 <token_mint>
+  +9.65 SOL
+```
+
+## When there is no swap
+
+| Answer | Meaning |
+| --- | --- |
+| `404` | We have no swap for this signature. It may be a transfer, a failed transaction, or a trade on an exchange outside our [coverage](/concepts/coverage). |
+| `503` | The lookup did not finish, so it says nothing about the transaction. Wait for the time in `Retry-After` and ask again. |
+| `400` | The text is not a valid signature. |
+| `403` | On the Free tier, the transaction is older than 14 days. |
+
+A brand-new swap can answer `404` for about a second after it shows up in `/swaps` or the stream, so the program tries a `404` again up to four times, one second apart.
+
+If one part of a route ran on an exchange we do not index, you get the other parts and the net result will look unbalanced.
+
+## Next steps
+
+- [Filter a live swap stream](/guides/filter-solana-swap-stream) to receive swaps decoded like this as they happen.
+- [Read a wallet's swap history](/api-reference/swaps/swap-history-for-a-trader-with-lifetime-stats) when you have a wallet and no signature.
+- [Export a token's buys and sells](https://dexploit.dev/blog/get-solana-token-buys-sells-api-nodejs) with Node.js.

@@ -1,6 +1,6 @@
 ---
 title: "gRPC: PriceStream"
-description: "Real-time protocol price feed at grpc.dexploit.dev. Typed DexTransaction price updates across every supported Solana DEX."
+description: "Stream live token prices from every supported Solana DEX over gRPC, with typed clients for any language."
 ---
 
 The `dexploit.v1.PriceStream` gRPC service streams real-time price updates (`DexTransaction`) for every swap on the protocols you subscribe to. Use it for high-throughput price pipelines and strongly-typed clients in any language.
@@ -13,7 +13,7 @@ For the **raw swap feed** with rich server-side filtering (tokens / traders / po
 
 - You need binary efficiency at high message rates.
 - You want auto-generated clients for Go, Rust, Python, Kotlin, etc.
-- Your runtime supports HTTP/2 and bidirectional streaming.
+- Your runtime supports HTTP/2 (browsers need the [WebSocket](/streaming/websocket)).
 
 ## Endpoint and auth
 
@@ -29,7 +29,7 @@ x-api-key: ohlcv_live_sk_<your_key>
 
 Server reflection is enabled, so `grpcurl grpc.dexploit.dev:443 list` resolves the service set (`dexploit.v1.PriceStream`, `dexploit.v1.SwapStream`) without the `.proto`.
 
-Each `Subscribe` stream counts against your account's one shared pool of concurrent streams, across all of its API keys, which also covers `SwapStream`, the `/ws` and `/ws/swaps` WebSockets and `/ws/ohlcv`: Free 1, Developer 10, Pro 50, Enterprise unlimited. The pool is shared across all streaming servers. A stream past the cap returns `RESOURCE_EXHAUSTED`. See [Streaming caps](/concepts/quotas-errors#streaming-caps).
+Each `Subscribe` stream counts against your account's one shared pool of concurrent streams, across all of its API keys, which also covers `SwapStream`, the `/ws` and `/ws/swaps` WebSockets and `/ws/ohlcv`: Free 1, Developer 10, Pro 50, Enterprise unlimited. A stream past the cap returns `RESOURCE_EXHAUSTED`. See [Streaming caps](/concepts/quotas-errors#streaming-caps).
 
 To tell your clients apart in the dashboard, add the optional metadata `x-dexploit-label: bot-eu-1` (1 to 32 characters of `A-Z a-z 0-9 . _ : -` and space; it is not a secret). A stream closed from the dashboard ends with `CANCELLED`. See [Label a stream](/concepts/quotas-errors#label-a-stream).
 
@@ -47,7 +47,7 @@ service PriceStream {
 }
 
 message SubscribeRequest {
-  // "pumpfun" | "pumpswap" | "clmm" | "cpmm" | "amm"
+  // For example "pumpfun", "pumpswap", "clmm", "cpmm", "amm"
   // Empty list = all protocols.
   repeated string protocols = 1;
 }
@@ -75,6 +75,8 @@ enum ProtocolType {
   PROTOCOL_AMM         = 5;
 }
 ```
+
+The enum has five values. Swaps on Orca and on every Meteora venue arrive as `PROTOCOL_AMM`. The request's `protocols` filter also accepts `orca`, `meteora_damm_v2`, `meteora_dbc`, `meteora_dlmm`, `meteora_pools`, `raydium_amm`, `raydium_clmm` and `raydium_cpmm`.
 
 `price`, `token_balance`, and `sol_balance` are already decimal-adjusted doubles (not raw lamports/atomic units). `price` is SOL per whole token (the pool's `pool_price`, otherwise the executed price, decimal-adjusted). A swap with no stateable price (a zero token amount, or unknown token decimals) is skipped: it is never sent as a raw lamports-per-atom ratio. `liquidity` and `creator` are protocol-specific and absent on some venues.
 
@@ -116,7 +118,7 @@ const creds = grpc.credentials.combineChannelCredentials(
 );
 
 const client = new proto.dexploit.v1.PriceStream(ENDPOINT, creds, {
-  // Mandatory — without these, half-open TCP hangs look like a stalled stream.
+  // Keep these: without them, a dead connection looks like a quiet stream.
   'grpc.keepalive_time_ms': 30_000,
   'grpc.keepalive_timeout_ms': 10_000,
   'grpc.keepalive_permit_without_calls': 1,
@@ -137,7 +139,7 @@ call.on('error', (err: Error) => console.error('stream error:', err.message));
 call.on('end',   ()           => console.warn('stream ended'));
 ```
 
-The keepalive options are not optional — see [Reconnect & backpressure](/streaming/reconnect-backpressure) for why and what to do when the stream drops.
+See [Reconnect & backpressure](/streaming/reconnect-backpressure) for what to do when the stream drops.
 
 ## Other languages
 

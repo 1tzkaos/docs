@@ -25,7 +25,7 @@
     "swaps": {
       "address": "/ws/swaps",
       "title": "Raw swap stream",
-      "description": "Every swap on every indexed Solana DEX, optionally filtered by pool, token, trader, dex, SOL amount, or direction. Send a `subscribe` message after connecting to set filters \u2014 by default, every swap flows through.",
+      "description": "Every swap on every [supported Solana DEX](/concepts/coverage), optionally filtered by pool, token, trader, dex, SOL amount, or direction. Send a `subscribe` message after connecting to set filters. Without filters you get every swap.\n\nClose codes: `1008` refused filter; `1011` nothing received from your client for 75 seconds; `1013` your account's stream pool is full; `4001` API key revoked (a missing or invalid key gets HTTP `401` instead); `4002` closed by the account owner from the dashboard; `4003` client did not keep up (rooms only; with filters, messages are skipped instead).",
       "messages": {
         "subscribed": {
           "$ref": "#/components/messages/SwapsSubscribed"
@@ -47,6 +47,9 @@
         },
         "left": {
           "$ref": "#/components/messages/SwapsLeft"
+        },
+        "snapshotEnd": {
+          "$ref": "#/components/messages/SwapsSnapshotEnd"
         },
         "pong": {
           "$ref": "#/components/messages/Pong"
@@ -74,7 +77,7 @@
     "ohlcv": {
       "address": "/ws/ohlcv",
       "title": "OHLCV candle stream",
-      "description": "Live OHLCV bars for one or more pools / timeframes. Bars are emitted as they're built \u2014 `is_closed: false` mid-bar, `is_closed: true` once closed. A closed bar may be re-sent with `is_closed: true` as a correction; the last one counts.",
+      "description": "Live OHLCV bars for one or more pools / timeframes. Bars are emitted as they are built: `is_closed: false` while the bar is open, `is_closed: true` once closed. A closed bar may be re-sent with `is_closed: true` as a correction; the last one counts.\n\nClose codes: `1011` nothing received from the client for 75 seconds; `4001` missing, invalid or revoked key; `4002` closed by the account owner; `4029` your account's stream pool is full; `4400` first message is not a valid subscribe, names an unknown timeframe or has too many pairs (later messages get an `error` frame instead); `4504` error on our side, reconnect. Going over the limit of 5,000 pool and timeframe combinations does not close the connection: an `error` frame with `cap` is sent.",
       "messages": {
         "connected": {
           "$ref": "#/components/messages/OhlcvConnected"
@@ -118,8 +121,8 @@
           "$ref": "#/channels/swaps/messages/poolEvent"
         }
       ],
-      "summary": "Pool event (filter-mode)",
-      "description": "Non-swap pool activity \u2014 `lp_deposit`, `lp_withdraw`, `token_burn`, and the server-classified `rug_detected`. Delivered on an unfiltered or `tokens`/`pools`-filtered connection, interleaved with swaps. Demux on `event_type`. Only the `tokens`/`pools` filters apply to pool events; `dexes`/`min_lamports`/`max_lamports`/`traders`/`is_buy`/`wallet_tags` are swap-only. NOTE: `timestamp_ms` is epoch **milliseconds** (the `swap` frame uses `timestamp` in **seconds**); `quote_amount` is **lamports** despite its name, and `lp_sol_pulled` is whole SOL (`lp_sol_pulled_lamports` is the same amount in lamports); `base_amount`/`amount_atomic` are atomic units; Meteora DAMM v2 (`dex=7`) saturates `lp_token_amount` to `u64::MAX`."
+      "summary": "Pool event",
+      "description": "Liquidity deposits and withdrawals, token burns and rug alerts. Without filters you get them mixed in with swaps. `event_type` says which kind it is. Only the `tokens` and `pools` filters apply to pool events. `timestamp_ms` is epoch **milliseconds** (`swap` frames use **seconds**), `quote_amount` is **lamports**, `lp_sol_pulled` is whole SOL, and `base_amount` and `amount_atomic` are atomic units."
     },
     "receiveSwapsRoomMessage": {
       "action": "send",
@@ -131,8 +134,8 @@
           "$ref": "#/channels/swaps/messages/roomMessage"
         }
       ],
-      "summary": "Room message (room-mode)",
-      "description": "In room-mode, a swap OR pool event scoped to a joined room. The event payload is nested under `data` and carries `event_type` but NOT a top-level `type` \u2014 the **dual-frame trap** (same event, two on-wire shapes by mode). `transaction:{mint}` rooms interleave swaps + pool events + `rug_detected`."
+      "summary": "Room message",
+      "description": "An event in a room you joined. The event is inside `data`; pool events carry `event_type` there. `transaction:{mint}` rooms carry swaps and pool events."
     },
     "receiveSwapsJoined": {
       "action": "send",
@@ -145,7 +148,7 @@
         }
       ],
       "summary": "Join ack",
-      "description": "Sent after a successful `join`. The first `join` locks the connection into room-mode (mode-exclusive with filter-mode)."
+      "description": "Sent after a successful `join`. Your first `join` or `subscribe` decides whether the connection uses rooms or filters."
     },
     "receiveSwapsLeft": {
       "action": "send",
@@ -159,6 +162,19 @@
       ],
       "summary": "Leave ack"
     },
+    "receiveSwapsSnapshotEnd": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/swaps"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/swaps/messages/snapshotEnd"
+        }
+      ],
+      "summary": "End of a room's current state",
+      "description": "After you join a `pnl:{wallet}` room you get its current state first, then this message. What follows is live. `complete` is `false` when we could not load everything."
+    },
     "receiveSwapsSubscribed": {
       "action": "send",
       "channel": {
@@ -169,8 +185,8 @@
           "$ref": "#/channels/swaps/messages/subscribed"
         }
       ],
-      "summary": "Connection / subscribe ack",
-      "description": "Sent on connect AND after each successful `subscribe`. The connect-time frame includes a `client-N` ID for log correlation."
+      "summary": "Subscribed",
+      "description": "Sent when you connect and after each successful `subscribe`."
     },
     "receiveSwapsUnsubscribed": {
       "action": "send",
@@ -195,7 +211,7 @@
         }
       ],
       "summary": "Pong",
-      "description": "Reply to a client `ping`. Send a `ping` every ~25\u201330s to keep the connection from idling out."
+      "description": "Reply to your `ping`. Send a `ping` every 25 to 30 seconds to keep the connection open."
     },
     "receiveSwapsError": {
       "action": "send",
@@ -246,7 +262,7 @@
         }
       ],
       "summary": "Heartbeat",
-      "description": "Optional keepalive. Server replies with `pong`. Recommended every 25\u201330 seconds."
+      "description": "Send a `ping` every 25 to 30 seconds to keep the connection open. The server answers with `pong`."
     },
     "sendSwapsJoin": {
       "action": "receive",
@@ -259,7 +275,7 @@
         }
       ],
       "summary": "Join a room",
-      "description": "Subscribe to a room. The first `join` locks the connection into room-mode \u2014 mode-exclusive with `subscribe`/filter-mode. Valid rooms: `latest`, `graduating`, `graduated`, `rugs` (global rug feed \u2014 full RugRecord incl. `reason`+`graduated`), `safety:{mint}`, `price:{addr}:{tf}` (addr = mint OR pool; tf \u2208 1s/30s/1m/5m/15m/1h/4h/1d), `wallet:{wallet}`, `transaction:{mint}`, `transaction:{mint}:{pool}`, and the Pro+ PnL rooms `pnl:{wallet}`, `pnl:{wallet}:{token}`, `pnl:{wallet}:summary`. `transaction:{mint}` rooms interleave swaps + pool events + `rug_detected`. Per-tier join caps: Free 5, Developer 25, Pro 100, Enterprise unlimited."
+      "description": "Join a room. A connection uses rooms or filters, not both: your first `join` or `subscribe` decides. Rooms: `latest`, `graduating`, `graduated`, `rugs`, `safety:{mint}`, `price:{addr}:{tf}` (a mint or a pool; `1s`, `30s`, `1m`, `5m`, `15m`, `1h`, `4h`, `1d`), `wallet:{wallet}`, `transaction:{mint}`, `transaction:{mint}:{pool}`, `transaction:{mint}:{wallet}`, and on Pro and Enterprise `pnl:{wallet}`, `pnl:{wallet}:{token}` and `pnl:{wallet}:summary`. Rooms per connection: Free 5, Developer 25, Pro 100, Enterprise unlimited."
     },
     "sendSwapsLeave": {
       "action": "receive",
@@ -284,7 +300,7 @@
         }
       ],
       "summary": "Candle update",
-      "description": "One bar update for a subscribed (pool, timeframe). `volume_sol` is whole SOL and `volume_lamports` is the same amount in lamports (a u64 integer); `volume_token_atomic` is in the token's atomic units, sent as a decimal string (divide by 10**quote_decimals)."
+      "description": "One bar update for a subscribed (pool, timeframe). `volume_sol` is whole SOL and `volume_lamports` is the same amount in lamports (a u64 integer); `volume_token_atomic` is in the token's atomic units, sent as a decimal string (divide by 10 to the power of the token's decimals)."
     },
     "receiveOhlcvConnected": {
       "action": "send",
@@ -297,7 +313,7 @@
         }
       ],
       "summary": "Connect hello",
-      "description": "Sent once on connect with a UUID `client_id` and the index inception timestamp."
+      "description": "Sent once when you connect, with your `client_id` and the time our data starts."
     },
     "receiveOhlcvSubscribed": {
       "action": "send",
@@ -309,8 +325,8 @@
           "$ref": "#/channels/ohlcv/messages/subscribed"
         }
       ],
-      "summary": "Subscribe / add / remove / unsubscribe ack",
-      "description": "Sent after each successful op. `status`/`op` echo the op; `pairs` is the live distinct pool count and `subjects` the live (pool x timeframe) count AFTER the op. A subject cap rejection instead returns an error frame `{\"error\":\"subject cap reached for this connection; cap <N>\",\"cap\":<N>}` and leaves the prior subscription intact."
+      "summary": "Subscribed",
+      "description": "Sent after each successful op. `status`/`op` echo the op; `pairs` is the live distinct pool count and `subjects` the live (pool x timeframe) count AFTER the op. Over the limit you get an error frame `{\"error\":\"subject cap reached for this connection; cap <N>\",\"cap\":<N>}` and your earlier subscription stays as it was."
     },
     "receiveOhlcvError": {
       "action": "send",
@@ -335,8 +351,8 @@
           "$ref": "#/channels/ohlcv/messages/subscribe"
         }
       ],
-      "summary": "Subscribe / add / remove / unsubscribe (pools x timeframes)",
-      "description": "First frame subscribes (arrays required). Later frames carry `op`: `add` unions symbols into the live set, `remove` drops them, `unsubscribe` clears all, `subscribe` (or op-absent) REPLACES the whole set. Mid-stream errors are non-fatal (socket stays open). Two caps: MAX_PAIRS_PER_SUBSCRIBE (per frame, default 1000) and MAX_SUBJECTS_PER_CONNECTION (cumulative live set, default 5000); an add/replace over the subject cap is rejected atomically."
+      "summary": "Subscribe to pools and timeframes",
+      "description": "Your first message subscribes. In later messages, `op` says what to do: `add` adds to the set, `remove` takes away, `unsubscribe` clears it, `subscribe` (or no `op`) replaces it. An error in a later message does not close the connection. Limits: 1,000 pairs per message and 5,000 pool and timeframe combinations per connection. An `add` or `subscribe` over the limit changes nothing."
     }
   },
   "components": {
@@ -345,14 +361,14 @@
         "type": "httpApiKey",
         "in": "query",
         "name": "api_key",
-        "description": "`?api_key=ohlcv_live_sk_\u2026` appended to the connection URL. Browser-friendly; the only option in environments where you can't set headers."
+        "description": "`?api_key=ohlcv_live_sk_\u2026` appended to the connection URL. Use it in browsers, where you can't set headers."
       }
     },
     "messages": {
       "SwapsSubscribed": {
         "name": "subscribed",
-        "title": "Connection / subscribe ack",
-        "summary": "Sent on connect AND after each successful `subscribe`. The connect-time frame includes a `client-N` ID for log correlation.",
+        "title": "Subscribed",
+        "summary": "Sent when you connect and after each successful `subscribe`.",
         "payload": {
           "$ref": "#/components/schemas/SwapsSubscribedAck"
         }
@@ -371,12 +387,12 @@
         "payload": {
           "$ref": "#/components/schemas/WsSwapFrame"
         },
-        "description": "Streaming frames carry no `price_semantics` field \u2014 that label is emitted on the REST responses only, as an envelope field. The derivations it describes apply equally here."
+        "description": "A trade that matched your filters."
       },
       "PoolEvent": {
         "name": "pool_event",
         "title": "Pool event",
-        "summary": "Non-swap pool activity (filter-mode): LP deposit / withdraw, token burn, or the server-classified rug signal. All four share `type: \"pool_event\"` \u2014 demux on `event_type`. `lp_withdraw` is the real-time LP-removal signal; `rug_detected` is the classified version.",
+        "summary": "A liquidity deposit or withdrawal, a token burn or a rug alert.",
         "payload": {
           "$ref": "#/components/schemas/WsPoolEventFrame"
         }
@@ -384,16 +400,16 @@
       "SwapsRoomMessage": {
         "name": "message",
         "title": "Room message",
-        "summary": "Room-mode delivery wrapper. The swap or pool event is nested under `data`; `data` carries `event_type` but NOT a top-level `type` (dual-frame trap).",
+        "summary": "An event in a room you joined, inside `data`.",
         "payload": {
           "$ref": "#/components/schemas/WsRoomMessageFrame"
         },
-        "description": "Streaming frames carry no `price_semantics` field \u2014 that label is emitted on the REST responses only, as an envelope field. The derivations it describes apply equally here."
+        "description": "An event in a room you joined."
       },
       "SwapsJoin": {
         "name": "join",
         "title": "Join room",
-        "summary": "Subscribe to a room (e.g. `transaction:<mint>` or `transaction:<mint>:<pool>`). First `join` locks room-mode.",
+        "summary": "Join a room, for example `transaction:<mint>`.",
         "payload": {
           "$ref": "#/components/schemas/SwapsJoinBody"
         }
@@ -413,6 +429,14 @@
           "$ref": "#/components/schemas/SwapsRoomAck"
         }
       },
+      "SwapsSnapshotEnd": {
+        "name": "snapshot_end",
+        "title": "End of current state",
+        "summary": "A `pnl:{wallet}` room has sent its current state.",
+        "payload": {
+          "$ref": "#/components/schemas/SwapsSnapshotEndFrame"
+        }
+      },
       "SwapsLeft": {
         "name": "left",
         "title": "Leave ack",
@@ -423,7 +447,7 @@
       "Pong": {
         "name": "pong",
         "title": "Pong",
-        "summary": "Reply to a client `ping`. Send a `ping` every ~25\u201330s to keep the connection from idling out.",
+        "summary": "Reply to your `ping`. Send a `ping` every 25 to 30 seconds to keep the connection open.",
         "payload": {
           "type": "object",
           "properties": {
@@ -464,7 +488,7 @@
       "Ping": {
         "name": "ping",
         "title": "Heartbeat",
-        "summary": "Optional keepalive. Server replies with `pong`. Recommended every 25\u201330 seconds.",
+        "summary": "Send a `ping` every 25 to 30 seconds to keep the connection open. The server answers with `pong`.",
         "payload": {
           "type": "object",
           "properties": {
@@ -477,15 +501,15 @@
       "OhlcvConnected": {
         "name": "connected",
         "title": "Connect hello",
-        "summary": "Sent once on connect with a UUID `client_id` and the index inception timestamp.",
+        "summary": "Sent once when you connect, with your `client_id` and the time our data starts.",
         "payload": {
           "$ref": "#/components/schemas/OhlcvConnectedBody"
         }
       },
       "OhlcvSubscribed": {
         "name": "subscribed",
-        "title": "Subscribe / add / remove ack",
-        "summary": "Sent after each successful op. `status` and `op` echo the op (`subscribed`/`added`/`removed`/`unsubscribed`). `pairs`/`subjects` are the new LIVE TOTALS after the op (not a delta). A subject = one (pool, timeframe) pair.",
+        "title": "Subscribed",
+        "summary": "Sent after each successful message. `pairs` and `subjects` are your totals after the change. A subject is one pool and timeframe.",
         "payload": {
           "$ref": "#/components/schemas/OhlcvSubscribedBody"
         }
@@ -493,15 +517,15 @@
       "OhlcvFrame": {
         "name": "ohlcv",
         "title": "Candle update",
-        "summary": "One bar update for a subscribed (pool, timeframe). `volume_sol` is whole SOL and `volume_lamports` is the same amount in lamports (a u64 integer); `volume_token_atomic` is in the token's atomic units, sent as a decimal string (divide by 10**quote_decimals).",
+        "summary": "One bar update for a subscribed (pool, timeframe). `volume_sol` is whole SOL and `volume_lamports` is the same amount in lamports (a u64 integer); `volume_token_atomic` is in the token's atomic units, sent as a decimal string (divide by 10 to the power of the token's decimals).",
         "payload": {
           "$ref": "#/components/schemas/WsOhlcvFrame"
         }
       },
       "OhlcvSubscribe": {
         "name": "subscribe",
-        "title": "Subscribe / add / remove / unsubscribe",
-        "summary": "Op-tagged frame that mutates the live (pool x timeframe) set. The FIRST frame subscribes; later frames on the same socket can `add`/`remove`/`unsubscribe` or `subscribe` (reset) without reconnecting. `op` absent = `subscribe` = REPLACE.",
+        "title": "Subscribe",
+        "summary": "Choose pools and timeframes. Send more messages on the same connection to change them.",
         "payload": {
           "$ref": "#/components/schemas/OhlcvSubscribeBody"
         }
@@ -522,7 +546,7 @@
           "meteora_dlmm",
           "meteora_pools"
         ],
-        "description": "Lowercase snake_case DEX name. Note: on the WebSocket feed `dex` is the string name, but on the REST `/swaps*` endpoints it's an integer ID \u2014 these surfaces are intentionally different."
+        "description": "DEX name. On the REST `/swaps*` endpoints `dex` is an integer ID instead."
       },
       "Timeframe": {
         "type": "string",
@@ -577,7 +601,12 @@
           },
           "cap": {
             "type": "integer",
-            "description": "Present only on the per-connection subject-cap rejection: `{\"error\":\"subject cap reached for this connection; cap <N>\",\"cap\":<N>}`. Non-fatal \u2014 the prior subscription stays intact."
+            "description": "Present only on the error for going over the limit of pool and timeframe combinations: `{\"error\":\"subject cap reached for this connection; cap <N>\",\"cap\":<N>}`. Your earlier subscription stays as it was."
+          },
+          "code": {
+            "type": "string",
+            "description": "On `/ws/swaps` `{type:\"error\"}` frames: `INVALID_MESSAGE`, `mode_conflict`, `subscribe_failed`, `malformed_room`, `unknown_room`, `tier_required` or `room_cap_exceeded`.",
+            "example": "INVALID_MESSAGE"
           }
         }
       },
@@ -592,7 +621,7 @@
           },
           "filters": {
             "type": "object",
-            "description": "All filters combine as AND. Set to `null` or omit to disable a filter. A **refused** filter (lamports sent in `min_sol`/`max_sol`, a `*_sol` and `*_lamports` pair that disagree, or a malformed value) gets an `INVALID_MESSAGE` frame, the firehose is cancelled, and the connection closes with code 1008; the close reason names `min_lamports`.",
+            "description": "All filters combine as AND. Set to `null` or omit to disable a filter. A **refused** filter (lamports sent in `min_sol`/`max_sol`, a `*_sol` and `*_lamports` pair that disagree, or a malformed value) gets an `INVALID_MESSAGE` frame and the connection closes with code 1008; the close reason names `min_lamports`.",
             "properties": {
               "pools": {
                 "type": "array",
@@ -649,7 +678,7 @@
       },
       "WsSwapFrame": {
         "type": "object",
-        "description": "Streaming swap shape. Differs from the REST `Swap` schema \u2014 see the *Wire format gotchas* section in the WebSocket page.",
+        "description": "A swap on the stream. The REST `Swap` schema differs: see [Swap frame](/streaming/websocket#swap-frame).",
         "properties": {
           "type": {
             "const": "swap"
@@ -664,7 +693,7 @@
           "timestamp": {
             "type": "integer",
             "format": "int64",
-            "description": "Unix epoch **seconds** (REST candles use ISO; REST swaps use ms \u2014 yes, all three are different)."
+            "description": "Epoch **seconds**. REST candles use ISO 8601 and REST swaps use milliseconds."
           },
           "dex": {
             "$ref": "#/components/schemas/Dex"
@@ -808,7 +837,7 @@
           },
           "pool_price": {
             "type": "number",
-            "description": "The ratio of the pool's **reported** SOL reserve to its **reported** token reserve, scaled to SOL per whole token and passed through as the venue published it \u2014 a reserve statistic, not a tradeable quote. For the price the trade executed at, read `price_sol`, which is correct on every venue. Per-venue measured gaps are in [Data coverage](/concepts/coverage)."
+            "description": "The pool's own price after the trade, in SOL per whole token. What it means differs by venue: see [Data coverage](/concepts/coverage#pool-price-dates-by-venue). For the price the trade filled at, use `price_sol`."
           },
           "transfer_fee_in": {
             "type": "integer",
@@ -876,22 +905,9 @@
           "maker_tags": []
         }
       },
-      "DexId": {
-        "type": "integer",
-        "description": "Integer (Enum8) DEX id used on **pool-event** frames \u2014 distinct from the string `Dex` used on swap frames. `2`=PumpSwap, `3`=RaydiumAmm, `4`=RaydiumClmm, `5`=RaydiumCpmm, `6`=Orca, `7`=MeteoraDammV2, `9`=MeteoraDlmm emit LP/rug pool events. `1`=PumpFun and `8`=MeteoraDbc are bonding curves (no fungible LP); `10`=MeteoraPools LP events are not yet emitted (shared dynamic vaults).",
-        "enum": [
-          2,
-          3,
-          4,
-          5,
-          6,
-          7,
-          9
-        ]
-      },
       "WsLpEventFrame": {
         "type": "object",
-        "description": "`lp_deposit` / `lp_withdraw` liquidity event. No buy/sell side and no price field.",
+        "description": "A liquidity deposit or withdrawal. It has no side and no price.",
         "properties": {
           "type": {
             "const": "pool_event"
@@ -906,7 +922,7 @@
           "timestamp_ms": {
             "type": "integer",
             "format": "int64",
-            "description": "Epoch **milliseconds** \u2014 the `swap` frame uses `timestamp` in epoch **seconds** (1000\u00d7)."
+            "description": "Epoch **milliseconds**. `swap` frames use seconds."
           },
           "slot": {
             "type": "integer",
@@ -930,40 +946,40 @@
           "base_amount": {
             "type": "integer",
             "format": "int64",
-            "description": "Memecoin side, **atomic** units. Divide by `10**decimals` (~6 for pump). Decimals are NOT carried on the event."
+            "description": "Token side, in **atomic** units. The event does not carry the token's decimals."
           },
           "quote_amount": {
             "type": "integer",
             "format": "int64",
-            "description": "SOL / WSOL side in **lamports** despite no `_sol` suffix. Divide by `1e9` for SOL."
+            "description": "SOL side, in **lamports**. Divide by `1e9` for SOL."
           },
           "lp_token_amount": {
             "type": "integer",
             "format": "int64",
-            "description": "LP tokens, atomic. Meteora DAMM v2 (`dex=7`) **saturates this to `u64::MAX`** \u2014 use `base_amount`+`quote_amount` for value."
+            "description": "LP tokens, in atomic units. On `meteora_damm_v2` it is always the largest `u64` and tells you nothing; use `base_amount` and `quote_amount`."
           },
           "drained_pct": {
             "type": "number",
             "format": "float",
-            "description": "Fraction of pool liquidity removed by this event, 0..1. Constant-product pools use the LP-supply ratio; Meteora CL uses the SOL-reserve ratio. `0.0` when not computable."
+            "description": "Share of the pool's liquidity this event removed, 0 to 1. `0.0` when it cannot be stated."
           },
           "pool_base_reserve_after": {
-            "type": "integer",
+            "type": ["integer", "null"],
             "format": "int64",
-            "description": "Post-event pool reserve, base side (atomic). `0` when N/A."
+            "description": "Token reserve after the event, in atomic units. `0` when not known, `null` on `meteora_pools`."
           },
           "pool_quote_reserve_after": {
-            "type": "integer",
+            "type": ["integer", "null"],
             "format": "int64",
-            "description": "Post-event pool reserve, quote side (**lamports**). `0` when N/A."
+            "description": "SOL reserve after the event, in **lamports**. `0` when not known, `null` on `meteora_pools`."
           },
           "lp_supply_after": {
-            "type": "integer",
+            "type": ["integer", "null"],
             "format": "int64",
-            "description": "Post-event total LP supply. Constant-product only \u2014 `0` for Meteora."
+            "description": "LP supply after the event, on `pumpswap`, `raydium_amm` and `raydium_cpmm`. `0` on the other venues, `null` on `meteora_pools`."
           },
           "dex": {
-            "$ref": "#/components/schemas/DexId"
+            "$ref": "#/components/schemas/Dex"
           }
         },
         "example": {
@@ -982,12 +998,12 @@
           "pool_base_reserve_after": 0,
           "pool_quote_reserve_after": 0,
           "lp_supply_after": 30000,
-          "dex": 2
+          "dex": "pumpswap"
         }
       },
       "WsBurnRecordFrame": {
         "type": "object",
-        "description": "`token_burn` \u2014 a DIFFERENT shape: no `pool_address`, no base/quote.",
+        "description": "A token burn. It has no pool and no base or quote amount.",
         "properties": {
           "type": {
             "const": "pool_event"
@@ -1033,7 +1049,7 @@
       },
       "WsRugRecordFrame": {
         "type": "object",
-        "description": "`rug_detected` \u2014 server-side classified rug / drain signal derived from an `lp_withdraw` or `lp_burn`. Fires on ANY non-`pumpfun` venue when a real LP drain crosses the drain threshold OUTSIDE the graduation/migration window (a genuine AMM/CLMM pool, not the pump.fun bonding curve, which has no fungible LP). Pump graduation-migrations are EXCLUDED.",
+        "description": "More than half of a pool's liquidity, and at least 1 SOL, left through a withdrawal or an LP burn. Graduations are left out.",
         "properties": {
           "type": {
             "const": "pool_event"
@@ -1061,7 +1077,7 @@
             "type": "string"
           },
           "dex": {
-            "$ref": "#/components/schemas/DexId"
+            "$ref": "#/components/schemas/Dex"
           },
           "lp_sol_pulled": {
             "type": "number",
@@ -1091,11 +1107,7 @@
               "lp_withdraw",
               "lp_burn"
             ],
-            "description": "Which action triggered the classification."
-          },
-          "graduated": {
-            "type": "boolean",
-            "description": "Whether the mint had already graduated/migrated off the pump.fun bonding curve when the drain landed. The graduation/migration window itself is excluded, so a `rug_detected` is always a post-migration (or never-pumped) AMM/CLMM drain."
+            "description": "What took the liquidity."
           }
         },
         "example": {
@@ -1106,17 +1118,16 @@
           "signature": "5Qx2vG7mB1qf6n7dWbN4d8Zp5gQ3sR9tH2cJ4kL6mN8pVxYzA1bC3dE5fG7hJ9kL2mN4pQ6rS8tU0vW2xY4zA6",
           "pool_address": "DT75gs9fygQxi2Aq2ST1jz9C6FTNcbBjpgSpdDpMDdLX",
           "token_mint": "8ZiqYN6rEm6PapbhCm5wWWzkRjsYyixgqW3K2384D1C3",
-          "dex": 2,
+          "dex": "pumpswap",
           "lp_sol_pulled": 4.2,
           "lp_sol_pulled_lamports": 4200000000,
           "drained_pct": 0.97,
           "classification": "RUGGED",
-          "reason": "lp_withdraw",
-          "graduated": true
+          "reason": "lp_withdraw"
         }
       },
       "WsPoolEventFrame": {
-        "description": "A pool-event frame (filter-mode). One of an LP deposit/withdraw, a token burn, or a classified rug. Demux on `event_type`.",
+        "description": "A liquidity deposit or withdrawal, a token burn or a rug alert. `event_type` says which.",
         "oneOf": [
           {
             "$ref": "#/components/schemas/WsLpEventFrame"
@@ -1131,14 +1142,14 @@
       },
       "WsRoomMessageFrame": {
         "type": "object",
-        "description": "Room-mode delivery wrapper. The swap or pool event is nested under `data`; `data` carries `event_type` but NOT a top-level `type` (the dual-frame trap \u2014 same event, two shapes by mode).",
+        "description": "An event in a room you joined. The event is inside `data`; pool events carry `event_type` there.",
         "properties": {
           "type": {
             "const": "message"
           },
           "room": {
             "type": "string",
-            "description": "The room this message belongs to. One of the discovery rooms (`latest`/`graduating`/`graduated`/`rugs`), `safety:{mint}`, `price:{addr}:{tf}`, `wallet:{wallet}`, `transaction:{mint}`(`:{pool}`), or a `pnl:{wallet}`(`:{token}`|`:summary`) room. For the global `rugs` room, `data` is the full RugRecord (incl. `reason`+`graduated`, which REST `GET /rugs` omits)."
+            "description": "The room this message belongs to."
           },
           "data": {
             "type": "object",
@@ -1163,7 +1174,7 @@
             "pool_base_reserve_after": 0,
             "pool_quote_reserve_after": 0,
             "lp_supply_after": 30000,
-            "dex": 2
+            "dex": "pumpswap"
           }
         }
       },
@@ -1179,7 +1190,7 @@
           },
           "room": {
             "type": "string",
-            "description": "Room to join. Valid rooms: `latest`, `graduating`, `graduated`, `rugs`, `safety:{mint}`, `price:{addr}:{tf}`, `wallet:{wallet}`, `transaction:{mint}`, `transaction:{mint}:{pool}`, `pnl:{wallet}`, `pnl:{wallet}:{token}`, `pnl:{wallet}:summary` (the `pnl:*` rooms require Pro+). The first `join` locks room-mode (mode-exclusive with `subscribe`/filter-mode)."
+            "description": "The room to join. The `join` operation lists all rooms."
           }
         }
       },
@@ -1195,6 +1206,24 @@
           },
           "room": {
             "type": "string"
+          }
+        }
+      },
+      "SwapsSnapshotEndFrame": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "const": "snapshot_end"
+          },
+          "room": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer",
+            "description": "Number of positions sent."
+          },
+          "complete": {
+            "type": "boolean"
           }
         }
       },
@@ -1244,11 +1273,11 @@
               "unsubscribe"
             ],
             "default": "subscribe",
-            "description": "Mutation against the live (pool x timeframe) set. Absent = `subscribe`. `subscribe` REPLACES the whole set (reset); `add` unions; `remove` drops; `unsubscribe` clears all. The server reads `op` only \u2014 a legacy `type` field is ignored."
+            "description": "What to do with the set of pools and timeframes: `subscribe` (or nothing) replaces it, `add` adds to it, `remove` takes away, `unsubscribe` clears it."
           },
           "type": {
             "const": "subscribe",
-            "description": "Legacy field, IGNORED by the server (it reads `op`). Retained for backward compatibility with the original one-shot subscribe frame."
+            "description": "Not used. Send `op` instead."
           },
           "pair_addresses": {
             "type": "array",
@@ -1349,7 +1378,7 @@
           },
           "volume_token_atomic": {
             "type": "string",
-            "description": "Volume in the token's atomic units, sent as a decimal string. Divide by 10**`quote_decimals` for whole tokens."
+            "description": "Volume in the token's atomic units, sent as a decimal string. Divide by 10 to the power of the token's decimals for whole tokens."
           },
           "trade_count": {
             "type": "integer"
@@ -1365,7 +1394,7 @@
           },
           "is_closed": {
             "type": "boolean",
-            "description": "`false` for mid-bar updates, `true` once the bar has closed. A closed bar may be sent again with `is_closed: true` and corrected values when trades land after it first closed, usually within about 2\u20133 seconds and occasionally after the next bar's close. The 2\u20133 s is typical for 1s and 1m bars; a trade delivered late can correct a longer bar later (seen at 32 s on 5m and 15m bars). Corrections for a bar are sent for at most 10 minutes after it closes, and none after that; later repairs change the stored bar that REST serves but are never sent on this channel. The LAST `is_closed: true` frame for a `(pair, timeframe, timestamp)` triple is the authoritative bar (the one REST serves, unless the window was repaired later); earlier frames for that triple are interim."
+            "description": "`false` for mid-bar updates, `true` once the bar has closed. A closed bar may be sent again with `is_closed: true` and corrected values when trades land after it first closed, usually within 2 to 3 seconds. A longer bar can be corrected later than that. Corrections for a bar are sent for at most 10 minutes after it closes, and none after that. REST always has the latest values. The LAST `is_closed: true` frame for a `(pair, timeframe, timestamp)` triple is the one to keep."
           }
         },
         "example": {

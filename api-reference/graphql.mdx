@@ -21,9 +21,9 @@ X-API-Key: ohlcv_live_sk_<your_key>
 | --- | --- | --- |
 | `candles` | `pairAddress: String!` (the pool; `pair_address` in REST), `timeframe: String!` (`1s`, `30s`, `1m`, `5m`, `15m`, `1h`, `4h` or `1d`), `start: String`, `end: String` (RFC 3339 timestamps; `end` defaults to now), `limit: Int` (default `1000`, at most `10000`) | `[GqlCandle!]!`, **oldest first** |
 | `protocols` | none | `[String!]!` |
-| `swaps`, `swap`, `swapsBySignature`, `trader`, `token`, `globalStats`, `whaleSwaps`, `swapsRange`, `traderSwaps`, `tokenSwaps`, `health` | the filters of the matching REST routes ([`/swaps`](/api-reference), [`/swaps/range`](/api-reference), `/stats/trader`, and so on); introspect the schema for the exact arguments | the REST route's fields, in camelCase |
+| `swaps`, `swap`, `swapsBySignature`, `trader`, `token`, `globalStats`, `whaleSwaps`, `swapsRange`, `traderSwaps`, `tokenSwaps`, `health` | the filters of the matching REST routes ([`/swaps`](/api-reference/swaps/latest-swaps), [`/swaps/range`](/api-reference/swaps/swaps-in-a-time-or-slot-range), `/stats/trader`, and so on); introspect the schema for the exact arguments | the REST route's fields, in camelCase |
 
-A `GqlCandle` has `timestamp`, `pairAddress`, `tokenAddress`, `baseMint`, `timeframe`, `open`, `high`, `low`, `close`, `volumeSol`, `volumeLamports`, `volumeTokenAtomic`, `tradeCount`, `buyCount`, `sellCount`, `uniqueTraders`, `stale` and `pricedAt`: the fields of [`GET /api/v1/candles`](/api-reference), with the same values and units, in GraphQL's camelCase. The volume fields are `volumeSol` (`Float`, whole SOL: do not divide by 1e9; `volume_sol` in REST), `volumeLamports` (`Lamports`, a u64 as a JSON number; `volume_lamports`) and `volumeTokenAtomic` (`String`, the token's atomic units as a decimal string; `volume_token_atomic`). The old `volumeToken` field is removed.
+A `GqlCandle` has `timestamp`, `pairAddress`, `tokenAddress`, `baseMint`, `timeframe`, `open`, `high`, `low`, `close`, `volumeSol`, `volumeLamports`, `volumeTokenAtomic`, `tradeCount`, `buyCount`, `sellCount`, `uniqueTraders`, `stale` and `pricedAt`: the fields of [`GET /api/v1/candles`](/api-reference/candles-ohlcv/historical-candles-for-a-pool), with the same values and units, in GraphQL's camelCase. The volume fields are `volumeSol` (`Float`, whole SOL: do not divide by 1e9; `volume_sol` in REST), `volumeLamports` (`Lamports`, a u64 as a JSON number; `volume_lamports`) and `volumeTokenAtomic` (`String`, the token's atomic units as a decimal string; `volume_token_atomic`). The old `volumeToken` field is removed.
 
 `stale` and `pricedAt` describe the pool's price, the same on every candle of the answer: `stale` is `true` when the pool's last priced trade is more than 600 seconds old, or there is none in the last hour, and `pricedAt` is that trade's time (RFC 3339, `null` if none in the last hour). Both are `null` when you pass `end`. See [Stale prices](/concepts/swap-event-ohlcv#stale-prices).
 
@@ -133,7 +133,7 @@ curl -X POST -H 'X-API-Key: ohlcv_live_sk_<your_key>' \
 
 ## Errors
 
-An error inside a well-formed query comes back as HTTP `200` with the GraphQL `errors` array. A request body that is not valid JSON is rejected before it runs, with HTTP `400` and the REST [error envelope](/concepts/quotas-errors#response-envelope) (`INVALID_PARAM`).
+An error inside a well-formed query comes back as HTTP `200` with the GraphQL `errors` array. A request body that is not valid JSON is rejected before it runs, with HTTP `400` and the REST [error envelope](/concepts/quotas-errors#error-shapes) (`INVALID_PARAM`).
 
 The two free-tier refusals, `MONTHLY_QUOTA_EXCEEDED` and `HISTORY_WINDOW_EXCEEDED`, carry the same message as the REST body in `errors[].message` and the pricing link in `errors[].extensions.upgrade_url`, next to `code` and the code's own fields ([details](/concepts/quotas-errors#free-tier-monthly-cap-and-history-window)). No other error has `upgrade_url`. Match on `code`, not on the message text.
 

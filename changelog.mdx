@@ -3,6 +3,15 @@ title: "Changelog"
 description: "Changes to the Dexploit API that affect your client, newest first."
 ---
 
+<Update label="2026-12-27" description="Corrected: units and null values in the docs">
+We checked the docs against the live API and corrected them. The API itself did not change.
+- On the sniper, insider and bundler lists and charts, `null` means not known. It does not mean 0. `tag_status` tells you why.
+- `dex` on WebSocket pool events is a name such as `pumpswap`, not a number.
+- Liquidity withdrawals on `meteora_pools` arrive since 2026-12-25. Their reserves after the event are `null`.
+- `created_at` is when we first saw the token, not when it was minted.
+- Percentages, SOL and lamports are now stated per field in the API reference.
+</Update>
+
 <Update label="2026-12-26" description="Fixed: prices of tokens on Meteora pools">
 Prices of tokens on Meteora DAMM v2, DBC and DLMM pools now show the pool's own price after the last trade. Before, a high pool fee on the last trade could make a token look far more or less expensive than it was. Pools quoted in USDC or USDT follow later.
 </Update>

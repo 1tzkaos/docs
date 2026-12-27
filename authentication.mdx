@@ -7,12 +7,12 @@ Every request needs an API key. [Create an account](https://dexploit.dev/registe
 
 ## Sending the key
 
-Pass your key in the `X-API-Key` header on every request:
+Pass your key in the `X-API-Key` header on every request. `Authorization: Bearer <your_key>` works too.
 
 <CodeGroup>
 ```bash curl
 curl -H 'X-API-Key: ohlcv_live_sk_<your_key>' \
-  https://api.dexploit.dev/api/v1/pairs?token_address=...
+  'https://api.dexploit.dev/api/v1/pairs?token_address=DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263'
 ```
 
 ```python Python
@@ -20,88 +20,58 @@ import requests
 
 res = requests.get(
     "https://api.dexploit.dev/api/v1/pairs",
-    params={"token_address": "..."},
+    params={"token_address": "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263"},
     headers={"X-API-Key": "ohlcv_live_sk_<your_key>"},
     timeout=30,
 )
 ```
 
 ```typescript TypeScript
-const res = await fetch('https://api.dexploit.dev/api/v1/pairs?token_address=...', {
+const res = await fetch('https://api.dexploit.dev/api/v1/pairs?token_address=DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263', {
   headers: { 'X-API-Key': 'ohlcv_live_sk_<your_key>' }
 });
 ```
 </CodeGroup>
 
-For browser-side WebSocket connections where headers aren't easy, you can pass the key as a `?api_key=` query string instead. See [Streaming: WebSocket](/streaming/websocket).
+A browser cannot set headers on a WebSocket. There, pass the key as `?api_key=` in the URL instead. See [Streaming: WebSocket](/streaming/websocket).
 
 ## Key format and security
 
 Keys look like `ohlcv_<env>_sk_<48_random_chars>` where `<env>` is `live`, `dev`, or `test`.
 
-Keys are hashed (SHA-256) at rest. You see the full key once at generation. Lost a key? **Rotate** to issue a new one — there's no way to retrieve the original. Rotation issues a fresh key and grants the old one a 7-day grace period before it stops working.
+You see the full key once, when you create it. We cannot show it again. If you lose a key, **rotate** it: you get a new key, and the old one keeps working for 7 more days.
 
 ## Tiers and limits
 
-Paid tiers are capped by requests-per-second only, with unlimited monthly volume. The Free tier also has a monthly request cap and a 14-day history window. Pick a tier that matches your sustained throughput.
+Paid plans have a limit on requests per second and none per month. Free also has a monthly limit and a 14-day history window. [Data coverage](/concepts/coverage) says when the data starts.
 
 | Tier | Price | Requests per second | Requests per month | History |
 | --- | --- | --- | --- | --- |
 | Free | $0 | 10 | 10,000 | last 14 days |
-| Developer | $50/mo | 100 | unlimited | full (see [Coverage](/concepts/coverage)) |
-| Pro | $199/mo | 500 | unlimited | full (see [Coverage](/concepts/coverage)) |
-| Enterprise | Custom | unlimited | unlimited | full (see [Coverage](/concepts/coverage)) |
+| Developer | $50/mo | 100 | unlimited | full |
+| Pro | $199/mo | 500 | unlimited | full |
+| Enterprise | Custom | unlimited | unlimited | full |
 
-Free is strict: 10 requests in any one second. Developer and Pro allow short bursts: a whole second's worth sent at once can be refused, and Developer never gets more than about 120 in any one second. Over the limit you get a 429 with `Retry-After: 1`. Always wait the value in `Retry-After`. The Free monthly cap and history window are described in [Quotas & errors](/concepts/quotas-errors#rate-limits).
+Over the limit you get a 429 with a `Retry-After` header. Wait that many seconds. See [Rate limits](/concepts/quotas-errors#rate-limits) for bursts, the Free monthly limit and the history window.
 
-Some endpoints are tier-gated (`/tokens/{mint}/smart-money`, `/tokens/{mint}/whales`). Free callers receive HTTP 200 with `tier_locked: true` rather than 429 — see [Quotas & errors](/concepts/quotas-errors#tier-locked-features).
+`/tokens/{mint}/smart-money` and `/tokens/{mint}/whales` need Developer or higher. On Free they return HTTP 200 with `tier_locked: true`. See [Quotas & errors](/concepts/quotas-errors#tier-locked-features).
 
 ## Inspecting your usage
 
-Call `GET /credits` at any time to see your current tier, RPS cap, how much of your per-second allowance is in use, and feature flags:
+Call [`GET /credits`](/api-reference/account/plan-limits-and-usage) to see your plan, your limits and what you have used:
 
 ```bash
 curl -H 'X-API-Key: ohlcv_live_sk_<your_key>' https://api.dexploit.dev/credits
 ```
 
-```json
-{
-  "tier": "free",
-  "rps_cap": 10,
-  "rps_window_secs": 1,
-  "current_window_used": 7,
-  "current_window_remaining": 3,
-  "monthly_used": 4321,
-  "monthly_used_note": "counted across every API service; resets at monthly_resets_at",
-  "monthly_cap": 10000,
-  "monthly_remaining": 5679,
-  "monthly_resets_at": "2026-11-01T00:00:00Z",
-  "monthly_enforced": true,
-  "tier_features": {
-    "smart_money_access": false,
-    "whales_access": false
-  }
-}
-```
-
-On paid tiers `monthly_cap`, `monthly_remaining` and `monthly_resets_at` are `null` and `monthly_enforced` is `false`. `monthly_resets_at` is 00:00 UTC on the 1st of the month. The Free monthly cap is applied only while `monthly_enforced` is `true`; see [Quotas & errors](/concepts/quotas-errors#free-tier-monthly-cap-and-history-window).
+See [Quotas & errors](/concepts/quotas-errors#inspecting-your-usage) for the response.
 
 ## Error responses
 
-Errors are always enveloped, with `error` as an object:
-
-```json
-{
-  "success": false,
-  "error": { "code": "UNAUTHORIZED", "message": "unauthorized" }
-}
-```
-
-Branch on `error.code`; `error.message` is for humans. A few families are not on this shape yet: `/swaps/*` and `/stats/*` send `error` as a string code with a sibling `message`, and `/tokens/{mint}/concentration` sends `error` as a string. If `error` is a string, treat it as the message. See [Quotas & errors](/concepts/quotas-errors#response-envelope) for the per-family breakdown.
-
 | Status | Meaning |
 | --- | --- |
-| 401 | Key missing, malformed, or revoked. |
-| 429 | RPS cap exceeded in the current window. Retry with backoff, waiting the seconds in `Retry-After`. |
+| 401 | The key is missing, malformed or revoked. |
+| 403 | The key is valid but your plan does not allow the request, for example history older than 14 days on Free. |
+| 429 | Over a limit. Wait the seconds in `Retry-After`. |
 
-Full error catalog: see [Quotas & errors](/concepts/quotas-errors#error-codes).
+Check the HTTP status first. The body differs a little between endpoints; see [Error shapes](/concepts/quotas-errors#error-shapes) and the full list of [error codes](/concepts/quotas-errors#error-codes).

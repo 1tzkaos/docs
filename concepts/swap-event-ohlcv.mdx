@@ -1,13 +1,13 @@
 ---
 title: "Swap-event OHLCV"
-description: "How Dexploit builds candles. The short version: from real trades, not from polled pool state."
+description: "How Dexploit builds OHLCV candles from real trades, what each candle field means, and how to spot a stale price."
 ---
 
 import WhichPriceField from '/snippets/which-price-field.mdx';
 
 Most Solana OHLCV APIs poll pool *account state* every block or two and build a candle from those snapshots. The price comes from `reserves_a / reserves_b`, the volume comes from differencing reserves between snapshots.
 
-Dexploit doesn't do that. Candles are built from each successful on-chain swap as soon as the network processes it: we take every swap as it arrives, normalize it across protocols (Pump.fun, PumpSwap, Raydium, Meteora), and aggregate the events into bars.
+Dexploit doesn't do that. Candles are built from each successful on-chain swap as soon as the network processes it: we take every swap as it arrives, normalize it across protocols (Pump.fun, PumpSwap, Raydium, Orca, Meteora), and aggregate the events into bars.
 
 ## Why this matters for you
 
@@ -41,21 +41,20 @@ Building from events instead of state changes a few things you can rely on:
 }
 ```
 
-`base_mint` is always wrapped SOL — prices are quoted in SOL.
+`base_mint` is wrapped SOL: prices are quoted in SOL.
 
 <Note>
   The volume fields carry their unit in the name:
 
   - `volume_sol` is **whole SOL**, a float (`12.34`). Do not divide it by `1e9`.
   - `volume_lamports` is the same volume in **lamports**, a u64 integer (`12340000000`).
-  - `volume_token_atomic` is the token's atomic (base) units, sent as a **decimal string** so a large sum stays exact — divide by `10 ** quote_decimals` for the human-readable amount.
+  - `volume_token_atomic` is the token's atomic (base) units, sent as a **decimal string** so a large sum stays exact — divide by `10 ** decimals` of the token ([`GET /tokens/{mint}`](/api-reference/tokens/single-token-metadata)) for whole tokens.
 </Note>
 
 ## Prices on a candle
 
 `open`, `high`, `low`, and `close` are in **SOL per whole token**, already
-decimals-adjusted. They are computed when the bar closes and served back exactly
-as stored — a bar is never re-derived at read time.
+decimals-adjusted.
 
 <WhichPriceField />
 
@@ -82,6 +81,6 @@ The same rule applies to every token and pool, including a SOL pair that has sim
 
 ## Getting the data
 
-[`GET /api/v1/candles`](/api-reference) for a time range, [`GET /api/v1/candles/latest`](/api-reference) for the most-recent N bars. Both require [`pair_address`](/concepts/pairs-vs-tokens), not token mint.
+Use [`GET /api/v1/candles`](/api-reference/candles-ohlcv/historical-candles-for-a-pool) for a time range and [`GET /api/v1/candles/latest`](/api-reference/candles-ohlcv/most-recent-candles-for-a-pool) for the newest bars. Both require [`pair_address`](/concepts/pairs-vs-tokens), not token mint.
 
-For real-time bars and ticks, subscribe over [WebSocket](/streaming/websocket).
+For live bars, use the [OHLCV WebSocket](/streaming/ohlcv).
