@@ -407,6 +407,10 @@ Fix a missing or refused key before you try again: many requests without a valid
 `age_hours` on `/search` and `/screener` is now the time since the token launched. Until now it was never much more than 48, whatever the token's real age. It is `null` when the launch time is not known. Filters on `age_hours` leave such tokens out, and sorting puts them last. If your code expects a number, handle `null`.
 </Update>
 
+<Update label="2026-12-28" description="Added: live token stats">
+Two rooms on `/ws/swaps`, on every plan: `stats:new` for new pump.fun tokens and `holders:{mint}` for the holder list of a young token. See [token stats](/streaming/websocket#live-token-stats).
+</Update>
+
 <Update label="2026-12-27" description="Changed: /ws/swaps waits for your first message">
 After you connect to `/ws/swaps`, we send no swaps until your first `subscribe` or `join` is applied, so you no longer get swaps from before your filter. Send it within 2 seconds of connecting. If you send neither, you get every swap after 2 seconds, starting with those since you connected.
 </Update>
@@ -3151,12 +3155,14 @@ You can join this many rooms per connection: Free 5, Developer 25, Pro 100, Ente
 | Transaction (token) | `transaction:{mint}` | Swaps and pool events of one token, in all its pools. |
 | Transaction (pool) | `transaction:{mint}:{pool}` | The same for one pool. |
 | Transaction (wallet) | `transaction:{mint}:{wallet}` | Swaps of one token by one wallet. |
+| New token stats | `stats:new` | Live numbers of every pump.fun token under an hour old. See [token stats](#live-token-stats). |
+| Token holders | `holders:{mint}` | Live numbers and holder list of one young token. See [token stats](#live-token-stats). |
 | Wallet PnL | `pnl:{wallet}` | One frame per position, sent again when the wallet trades or the price moves. **Pro+.** |
 | Position PnL | `pnl:{wallet}:{token}` | One position, with `realized_breakdown`. **Pro+.** |
 | Wallet PnL summary | `pnl:{wallet}:summary` | Totals for the wallet, with a list of positions. **Pro+.** |
 
 <Note>
-The `pnl` rooms send you the current state as soon as you join. The other rooms start with the next event.
+The `pnl`, `stats:new` and `holders:{mint}` rooms send you the current state as soon as you join. The other rooms start with the next event.
 </Note>
 
 #### The global `rugs` room
@@ -3214,6 +3220,147 @@ The fields are those of [`rug_detected`](#rug-alert-fields). [`GET /rugs`](/api-
     "positions": [ { "mint": "8Zi…", "realized_sol": 3.1, "unrealized_sol": 0.4, "...": "..." } ]
   }
 }
+```
+
+#### Live token stats
+
+`stats:new` and `holders:{mint}` send a snapshot when you join, then updates. They are open on every plan, and each counts as one [room](#rooms). `stats:new` covers pump.fun tokens.
+
+A `holders:{mint}` snapshot:
+
+```json
+{
+  "type": "message",
+  "room": "holders:8Zi…",
+  "data": {
+    "kind": "snapshot",
+    "epoch": 1798500000001,
+    "seq": 1,
+    "stats": {
+      "mint": "8Zi…", "created_at": 1798503600000, "basis": "live",
+      "holders": 3, "top10_pct": 7.5, "dev_pct": 2.5,
+      "snipers": 1, "snipers_pct": 5.0, "bundlers": 0, "bundlers_pct": 0.0, "first_buyers_final": true,
+      "buys": 14, "sells": 3, "volume_sol": 6.2, "curve_pct": 11.4,
+      "price_sol": 4.1e-8, "opening_price_sol": 2.8e-8,
+      "withheld": {}
+    },
+    "who": {
+      "supply": "1000000000000000", "creator": "9aB…", "dev": "9aB…",
+      "infrastructure": ["DT7…"], "snipers": ["HV9…"], "bundlers": []
+    },
+    "holders": [["DT7…", "925000000000000"], ["HV9…", "50000000000000"], ["9aB…", "25000000000000"]]
+  }
+}
+```
+
+An update has `"kind": "update"`, the next `seq`, `stats`, and `changes` in place of `holders`.
+
+A `stats:new` snapshot (each entry of `tokens` has all the fields of `stats` above):
+
+```json
+{
+  "type": "message",
+  "room": "stats:new",
+  "data": {
+    "kind": "snapshot",
+    "epoch": 1798500000000,
+    "seq": 5120,
+    "page": 0,
+    "last": true,
+    "tokens": [ { "mint": "8Zi…", "holders": 3, "top10_pct": 7.5, "...": "..." } ],
+    "removed": []
+  }
+}
+```
+
+To keep a list:
+
+1. Take every `snapshot`; it replaces what you hold. `stats:new` sends it in pages of up to 500 tokens: page `0` replaces, the next pages add, `last` ends it.
+2. Ignore updates until you have a snapshot.
+3. Apply an update when its `epoch` is yours and its `seq` is yours + 1. Ignore one that is not newer than yours.
+4. On any other update you missed one: `leave` the room and `join` it again.
+
+| Field of `data` | Notes |
+| --- | --- |
+| `stats`, `tokens` | The numbers of one token, or of the tokens that changed. Replace a token's numbers as a whole. |
+| `removed` | `stats:new`: tokens now over an hour old. Drop them. |
+| `holders` | `[wallet, balance]`, largest first, atomic units as strings. `null` if not known or over 10,000 wallets. |
+| `changes` | `[wallet, balance]`: the new balance. `"0"` means remove the wallet. |
+| `who` | In snapshots, and in updates when it changes. `dev` is the launch wallet (`creator` if not known). `infrastructure` is curve, pool and venue accounts. |
+| `basis` | `proven` or `live`: balances on chain that account for the supply (`proven`: no holder is missing). `null`: not known, and the list may be incomplete. |
+| `holders` (in `stats`) | Wallets that hold the token, pools included. |
+| `top10_pct`, `dev_pct`, `snipers_pct`, `bundlers_pct` | Share of supply held now, 0 to 100. `top10_pct` leaves out `infrastructure`. |
+| `snipers`, `bundlers` | Wallets that first bought in the 30 slots after the creation slot, or in it. Final when `first_buyers_final` is `true`. |
+| `buys`, `sells`, `volume_sol` | Since creation. `volume_sol` is whole SOL. |
+| `curve_pct`, `price_sol`, `opening_price_sol` | Curve progress (0 to 100), price after the last trade, price before the first. SOL per whole token. |
+| `created_at` | Unix milliseconds. |
+
+A value that is not known is `null`, and `withheld` says why, under `balances`, `first_buyers`, `trades` or the field's name:
+
+- Wait: `waiting_for_balances`, `sum_does_not_fit`, `resync`, `stream_gap`, `stream_down`, `unconfirmed_slot`.
+- Not available: `not_followed`, `creation_not_seen`, `trades_not_complete`, `creator_unknown`, `pool_unknown`.
+- Balances could not be read in full: `cap`, `owner_with_several_accounts`, `update_dropped`, `proof_not_recorded`, `scan_failed`.
+
+What a join gets:
+
+| Token | `holders:{mint}` | `stats:new` |
+| --- | --- | --- |
+| Under 1 hour old | Numbers and list | Listed |
+| 1 to 2 hours old | Numbers and list | Not listed |
+| Over 2 hours old, or unknown to us | A snapshot with `null` values, normally with nothing after it | Not listed |
+
+A token whose creation we missed has `null` trade numbers, snipers and bundlers. If you are in a room when its token turns 2 hours old, the list becomes `null`. A mint that is not a valid address gets `malformed_room`.
+
+Updates come only when something changes: at most every 100 ms in `holders:{mint}`, every 250 ms in `stats:new`.
+
+Close code [`4003`](#close-codes) means you read too slowly: reconnect and join again. A `resync` in `withheld` needs no action.
+
+These numbers can differ from REST and the `safety:{mint}` room:
+
+- They are live. REST and `safety:{mint}` are updated later.
+- `snipers_pct` and `bundlers_pct` are shares of the supply. `sniper_pct` and `bundler_pct` elsewhere compare wallet counts with holders.
+- `dev_pct` is 0 to 100. `dev_held_pct` in `safety:{mint}` is 0 to 1.
+- `price_sol` is the price after the last trade. `price_sol` on a swap is what that trade paid.
+
+Keep a holder list (Node 22+ or a browser):
+
+```javascript
+const URL = 'wss://ws.dexploit.dev/ws/swaps?api_key=ohlcv_live_sk_<your_key>';
+const room = 'holders:<mint>';
+let ws, epoch, seq, holders;
+
+function apply(d) {
+  if (d.kind === 'snapshot') {
+    holders = new Map(d.holders ?? []); // empty when d.holders is null
+  } else {
+    if (epoch === null || d.epoch < epoch || (d.epoch === epoch && d.seq <= seq)) return true;
+    if (d.epoch !== epoch || d.seq !== seq + 1) return false; // missed one
+    for (const [wallet, balance] of d.changes ?? []) {
+      if (balance === '0') holders.delete(wallet);
+      else holders.set(wallet, balance);
+    }
+  }
+  ({ epoch, seq } = d);
+  return true;
+}
+
+const send = (type) => ws.send(JSON.stringify({ type, room }));
+
+function connect() {
+  ws = new WebSocket(URL);
+  ws.onopen = () => { epoch = null; send('join'); };
+  ws.onmessage = (e) => {
+    const msg = JSON.parse(e.data);
+    if (msg.type !== 'message' || msg.room !== room || apply(msg.data)) return;
+    epoch = null;
+    send('leave');
+    send('join');
+  };
+  ws.onclose = (e) => {
+    if (![1008, 4001, 4002].includes(e.code)) setTimeout(connect, 5000);
+  };
+}
+connect();
 ```
 
 ### Venues with pool events
