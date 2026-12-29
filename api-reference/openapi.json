@@ -5588,6 +5588,7 @@
             "name": "limit",
             "in": "query",
             "required": false,
+            "description": "Number of newest candles, 1 to 10000, default 100. You get that many, or all the pair has if that is fewer. A value under 1 or over 10000 is refused with 400.",
             "schema": {
               "type": "integer",
               "default": 100,
