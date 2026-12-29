@@ -836,7 +836,15 @@
               "number",
               "null"
             ],
-            "description": "Price change over `window`, as a percent, in SOL terms. `null` when there is no earlier price to compare with."
+            "description": "Price change over `window`, as a percent, in SOL terms. `change_pct` compares the price now with the last price before the window. If the token is younger than the window (for example under 24 hours old), the change is since launch. It is `0` when nothing traded in the window, and `null` with `change_pct_reason` when we cannot give an honest number: `no_trusted_start_price` (start price unknown) or `pool_drained` (the pool's liquidity was removed)."
+          },
+          "change_pct_reason": {
+            "type": "string",
+            "enum": [
+              "no_trusted_start_price",
+              "pool_drained"
+            ],
+            "description": "Why `change_pct` is `null`. Only present when it is."
           },
           "liquidity_usd": {
             "type": [
@@ -923,7 +931,7 @@
           },
           "change_pct_by_window": {
             "type": "object",
-            "description": "Populated only when `extra_windows=...` was set on the request. Keys are the window strings you asked for (e.g. `\"5m\"`, `\"24h\"`); values are the price change percent for that window, or `null` if no price reference at window start.",
+            "description": "Populated only when `extra_windows=...` was set on the request. Keys are the window strings you asked for (e.g. `\"5m\"`, `\"24h\"`); values are the price change percent for that window. A token with no trade in that window is `0`, and `null` means we cannot give an honest number.",
             "additionalProperties": {
               "type": [
                 "number",
@@ -936,7 +944,7 @@
           },
           "stale": {
             "type": "boolean",
-            "description": "`true` when the main pool did not trade in the window. The price is then its last one and `change_pct` is `null`."
+            "description": "`true` when the main pool did not trade in the window. The price is then its last one and `change_pct` is `0`."
           },
           "priced_at": {
             "type": [
@@ -1522,20 +1530,39 @@
               "object",
               "null"
             ],
-            "description": "Price change percent across canonical windows. `{}` when the token has no pair or candles; `null` only when the read failed, in which case `\"change_pct\"` is in `unavailable`.",
+            "description": "Price change percent across canonical windows. `{}` when the token has no pair or candles; `null` only when the read failed, in which case `\"change_pct\"` is in `unavailable`. Each window compares the price now with the last price before the window. If the token is younger than the window (for example under 24 hours old), the change is since launch. A window is `0` when nothing traded in it, and `null` when we cannot give an honest number; `change_pct_reasons` says why.",
             "properties": {
               "5m": {
-                "type": "number"
+                "type": [
+                  "number",
+                  "null"
+                ]
               },
               "1h": {
-                "type": "number"
+                "type": [
+                  "number",
+                  "null"
+                ]
               },
               "6h": {
-                "type": "number"
+                "type": [
+                  "number",
+                  "null"
+                ]
               },
               "24h": {
-                "type": "number"
+                "type": [
+                  "number",
+                  "null"
+                ]
               }
+            }
+          },
+          "change_pct_reasons": {
+            "type": "object",
+            "description": "Why a window of `change_pct` is `null`, by window: `no_trusted_start_price` (start price unknown) or `pool_drained` (the pool's liquidity was removed). `{}` when none is.",
+            "additionalProperties": {
+              "type": "string"
             }
           },
           "liquidity_usd": {
