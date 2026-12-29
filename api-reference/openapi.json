@@ -2438,7 +2438,7 @@
               "integer",
               "null"
             ],
-            "description": "Unix epoch ms of the last priced trade. `null` when there is no priced trade in the last hour."
+            "description": "Unix epoch ms. Time of the last trade in the 1-minute candle whose close is served. `null` when there is no priced trade in the last hour."
           },
           "stale": {
             "type": "boolean",
@@ -2948,7 +2948,7 @@
               "integer",
               "null"
             ],
-            "description": "Unix epoch ms of the pair's last priced trade. `null` when there is none in the last hour."
+            "description": "Unix epoch ms. Time of the pair's last trade with a SOL value, to the second, over the last hour; `null` if none. Not the start of a candle."
           }
         }
       },
@@ -5632,7 +5632,7 @@
                         "null"
                       ],
                       "format": "date-time",
-                      "description": "Time of the pool's last priced trade. `null` when there is none in the last hour."
+                      "description": "Time of the pair's last trade with a SOL value, to the second, over the last hour; `null` if none. Not the start of a candle."
                     }
                   }
                 }
@@ -6560,10 +6560,9 @@
             "schema": {
               "type": "integer",
               "default": 0,
-              "minimum": 0,
-              "maximum": 200
+              "minimum": 0
             },
-            "description": "Page offset — skip the first N scored results. Combined with `limit` for stable-cache-window pagination."
+            "description": "Number of results to skip, default 0, no maximum. Past the end you get an empty `results` with the true `total`."
           },
           {
             "name": "include_score",
