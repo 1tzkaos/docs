@@ -6697,7 +6697,7 @@
     "/api/v1/top-movers": {
       "get": {
         "summary": "Top price movers",
-        "description": "Pools with the largest absolute price change over the requested timeframe. Returns *both* sides: `gainers` (sorted by largest positive change) and `losers` (sorted by largest negative change).",
+        "description": "Tokens with the largest price change over the timeframe. The change is the same number `/trending` and `/screener` show. Tokens launched inside the timeframe are not listed. Returns *both* sides: `gainers` (sorted by largest positive change) and `losers` (sorted by largest negative change).",
         "operationId": "listTopMovers",
         "tags": [
           "Stats & trends"
