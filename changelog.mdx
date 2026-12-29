@@ -3,16 +3,16 @@ title: "Changelog"
 description: "Changes to the Dexploit API that affect your client, newest first."
 ---
 
+<Update label="2026-12-29" description="Added: live token stats">
+Two rooms on `/ws/swaps`, on every plan: `stats:new` for new tokens and `holders:{mint}` for the holder list of a young token. See [token stats](/streaming/websocket#live-token-stats).
+</Update>
+
 <Update label="2026-12-29" description="Fixed: price change in top movers">
 `/api/v1/top-movers` now shows the same % change as the other endpoints. It could differ, most on 4h and 24h.
 </Update>
 
 <Update label="2026-12-28" description="Fixed: token age in search and screener">
 `age_hours` on `/search` and `/screener` is now the time since the token launched. Until now it was never much more than 48, whatever the token's real age. It is `null` when the launch time is not known. Filters on `age_hours` leave such tokens out, and sorting puts them last. If your code expects a number, handle `null`.
-</Update>
-
-<Update label="2026-12-28" description="Added: live token stats">
-Two rooms on `/ws/swaps`, on every plan: `stats:new` for new tokens and `holders:{mint}` for the holder list of a young token. See [token stats](/streaming/websocket#live-token-stats).
 </Update>
 
 <Update label="2026-12-27" description="Changed: /ws/swaps waits for your first message">
