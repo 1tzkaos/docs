@@ -629,3 +629,7 @@ A missing or invalid key gets HTTP `401` when you connect.
 ## Programmatic spec
 
 An [AsyncAPI 3.0 document](https://github.com/1tzkaos/docs/blob/main/api-reference/asyncapi.json) describes `/ws/swaps` and `/ws/ohlcv` with their message schemas and examples.
+
+## New-token alerts
+
+New-token alerts (`new_mint_by_dev`) fire when the followed wallet launched a coin or was named as its creator. The payload field `wallet_role` says which: `launcher` (this wallet launched it, also when it is the creator too), `creator` (named as creator; another wallet launched it), or `unknown` (named as creator; the launcher is not stated). `message` holds the same in a sentence, and `launcher` holds the launching wallet when known. Anyone can name any wallet as creator, so only `launcher` means the wallet launched the coin.

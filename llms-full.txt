@@ -399,6 +399,10 @@ Fix a missing or refused key before you try again: many requests without a valid
 # changelog
 
 
+<Update label="2026-12-30" description="Changed: new-token alerts">
+New-token alerts now say whether your followed wallet launched the coin or was only named as its creator. New fields: `wallet_role`, `message` and, when known, `launcher`. Email and Discord text changed to match. See [new-token alerts](/streaming/websocket#new-token-alerts).
+</Update>
+
 <Update label="2026-12-29" description="Added: swaps from six prop AMMs">
 Swaps from BisonFi, GoonFi, SolFi V2, ZeroFi, HumidiFi and Scorch, since 2026-12-29 08:48:47 UTC. Their `dex` numbers are 11 to 16. If you do not filter by `dex`, you now get these swaps too, so your code must accept the new values. They count in a token's volume, but do not set its price or candles. See [prop AMMs](/concepts/coverage#prop-amms).
 </Update>
@@ -3514,6 +3518,10 @@ A missing or invalid key gets HTTP `401` when you connect.
 ## Programmatic spec
 
 An [AsyncAPI 3.0 document](https://github.com/1tzkaos/docs/blob/main/api-reference/asyncapi.json) describes `/ws/swaps` and `/ws/ohlcv` with their message schemas and examples.
+
+## New-token alerts
+
+New-token alerts (`new_mint_by_dev`) fire when the followed wallet launched a coin or was named as its creator. The payload field `wallet_role` says which: `launcher` (this wallet launched it, also when it is the creator too), `creator` (named as creator; another wallet launched it), or `unknown` (named as creator; the launcher is not stated). `message` holds the same in a sentence, and `launcher` holds the launching wallet when known. Anyone can name any wallet as creator, so only `launcher` means the wallet launched the coin.
 
 
 ---
