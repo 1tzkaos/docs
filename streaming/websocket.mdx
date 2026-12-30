@@ -291,10 +291,10 @@ You can join this many rooms per connection: Free 5, Developer 25, Pro 100, Ente
 | Room | Join string | What it carries |
 | --- | --- | --- |
 | Latest mints | `latest` | New tokens, when we first see them. |
-| Graduating | `graduating` | Tokens that have nearly filled their bonding curve. |
+| Graduating | `graduating` | One message per token: a pump.fun curve at 70% or more, a `meteora_dbc` curve when full. `data` has `mint`, `ts` (Unix seconds), `bonding_pct` (0 to 1), `src_dex` and `src_pool` (can be `null`). |
 | Graduated | `graduated` | Tokens that moved from their bonding curve to a pool. |
 | Rugs (global) | `rugs` | Every [`rug_detected`](#rug-alert-fields) event, on all venues. |
-| Token safety | `safety:{mint}` | Holder, sniper, insider and bundler counts, top 10 and creator share. Sent when they are updated: about every 15 minutes, up to 1 hour for tokens with 10,000 or more holders. |
+| Token safety | `safety:{mint}` | Holder, sniper, insider and bundler counts, top 10 and dev share. Sent when they are updated: about every 15 minutes, up to 1 hour for tokens with 10,000 or more holders. |
 | Price bars | `price:{addr}:{tf}` | Live candles for a mint or a pool. `tf` is `1s`, `30s`, `1m`, `5m`, `15m`, `1h`, `4h` or `1d`. For a mint you get all its pools; `pair_address` says which. The fields are those of the [OHLCV WebSocket](/streaming/ohlcv#frame-shape). |
 | Wallet trades | `wallet:{wallet}` | Every swap of one wallet. |
 | Transaction (token) | `transaction:{mint}` | Swaps and pool events of one token, in all its pools. |

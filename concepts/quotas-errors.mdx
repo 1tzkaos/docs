@@ -213,7 +213,7 @@ Some endpoints answer some errors in another shape:
 
 | Endpoints | Error body |
 | --- | --- |
-| `/swaps/*`, `/stats/*` | `{ "error": "invalid_parameter", "message": "..." }`; a 401 has `error` as an object, without `success` |
+| `/swaps/*`, `/stats/*` | `{ "error": "invalid_parameter", "message": "..." }`; a 401 is `{ "error": { "code": "UNAUTHORIZED", "message": "..." } }`, without `success` |
 | `/wallets/*`, `/v2/pnl/*`, `/pump-lifecycle`, `/tokens/{mint}/wallet-tag-counts`, `/concentration`, `/snapshot-now` | `{ "error": "..." }`, or plain text |
 
 If `error` is a string, treat it as the message.

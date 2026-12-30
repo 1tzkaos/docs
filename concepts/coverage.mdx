@@ -73,6 +73,8 @@ On `meteora_pools` the reserves are not known: `real_sol_reserves`, `real_sol_re
 
 ## Token creators
 
+The launcher is the wallet that signed the token's create. The creator is the wallet named to receive creator fees. They can differ, because a create can name any wallet. `dev` (the tag, `dev_held_pct` and `/deployer/{wallet}`) is the launcher, or the creator where we do not know the launcher. Tokens from before 2026-12-29 06:00 UTC may have only one of the two.
+
 Creator data starts on 2026-05-26, so most older tokens have no `creator`. [`/deployer/{wallet}`](/api-reference/wallet-intel/tokens-deployed-by-a-wallet) can be empty for a wallet that launched tokens before that date:
 
 ```json

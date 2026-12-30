@@ -1470,11 +1470,11 @@
               "object",
               "null"
             ],
-            "description": "The creator wallet and its launches. `null` when the creator is unknown, or when a read failed; then `dev` is listed in `unavailable`.",
+            "description": "The dev wallet (the launcher, or the creator where the launcher is not known) and its launches. `null` when neither is known, or when a read failed; then `dev` is listed in `unavailable`.",
             "properties": {
               "wallet": {
                 "type": "string",
-                "description": "Creator wallet."
+                "description": "Dev wallet."
               },
               "creator_source": {
                 "type": "string",
@@ -1594,7 +1594,7 @@
               "number",
               "null"
             ],
-            "description": "Percent of LP tokens still held by the creator (when LP is not burnt)."
+            "description": "Percent of LP tokens still held by the dev wallet (when LP is not burnt)."
           },
           "unavailable": {
             "type": "array",
@@ -2690,7 +2690,7 @@
           },
           "ts": {
             "type": "integer",
-            "description": "Unix epoch seconds."
+            "description": "Unix epoch seconds. On a pump.fun `completing` event it is when we noticed it, not the time of a trade."
           },
           "creator": {
             "type": [
@@ -2724,7 +2724,7 @@
               "string",
               "null"
             ],
-            "description": "Transaction signature for `mint_created` and `graduated` events; `null` on `completing` events."
+            "description": "Transaction signature for `mint_created` and `graduated` events; `null` on pump.fun `completing` events."
           },
           "venue": {
             "type": "string",
@@ -3174,7 +3174,7 @@
               "null"
             ],
             "format": "float",
-            "description": "Creator's share of supply, as a percent (0–100). `null` when we did not have the full list of holders at that time. Present when `dev` is in the requested series."
+            "description": "The dev wallet's share of supply, as a percent (0–100). `null` when we did not have the full list of holders at that time. Present when `dev` is in the requested series."
           }
         }
       },
@@ -4535,7 +4535,7 @@
               "number",
               "null"
             ],
-            "description": "Share of supply held by the creator, as a percent (0–100). `null` when not known."
+            "description": "Share of supply held by the dev wallet, as a percent (0–100). `null` when not known."
           },
           "insider_count": {
             "type": [
@@ -4796,7 +4796,7 @@
           },
           "creator": {
             "type": "string",
-            "description": "Creator/deployer wallet. A malformed (non-base58) value returns `400 INVALID_PARAM` (`invalid parameter: invalid_filter:creator`)."
+            "description": "Creator wallet. A malformed (non-base58) value returns `400 INVALID_PARAM` (`invalid parameter: invalid_filter:creator`)."
           },
           "has_image": {
             "type": "boolean"
@@ -5107,7 +5107,7 @@
       },
       "SwapsApiError": {
         "type": "object",
-        "description": "The error body of the swaps routes (`/swaps/...`), which is flat, unlike the `ErrorEnvelope` of the other APIs. Authentication and rate-limit errors (401, 429) come from the gateway and use `ErrorEnvelope`.",
+        "description": "The error body of the swaps routes (`/swaps/...`), which is flat, unlike the `ErrorEnvelope` of the other APIs. Authentication and rate-limit errors (401, 429) come from the gateway and use `ErrorEnvelope`; a 401 has no `success` key.",
         "required": [
           "error",
           "message"
@@ -9650,7 +9650,7 @@
     "/deployer/{wallet}": {
       "get": {
         "summary": "Tokens deployed by a wallet",
-        "description": "Lists mints the wallet has deployed, newest first. Results use the same `TokenRow` shape as [POST /tokens/multi](/api-reference/tokens/batched-token-lookup).\n\nWhen there are no results, the response includes `coverage_note` stating that creator data starts 2026-05-26 — older tokens may be missing. See [Data coverage](/concepts/coverage).",
+        "description": "Lists mints the wallet launched (or is named creator of, where the launcher is not known), newest first. Results use the same `TokenRow` shape as [POST /tokens/multi](/api-reference/tokens/batched-token-lookup).\n\nWhen there are no results, the response includes `coverage_note` stating that creator data starts 2026-05-26 — older tokens may be missing. See [Data coverage](/concepts/coverage).",
         "operationId": "getDeployer",
         "tags": [
           "Wallet intel"
@@ -13671,7 +13671,7 @@
     "/search": {
       "get": {
         "summary": "Flat query-string screener alias",
-        "description": "The same search as `POST /screener`, with the filters as query parameters. All params optional; ranges use min/max-prefixed names. Returns the identical **top-level** body to `POST /screener` — `{ results, total_matches, limit, offset, warnings }`, no `{success, data, error}` wrapper — and the same `x-cache` / `x-total-matches-exact` headers.\n\nError contract: a malformed `creator` (alias `deployer`) or `mints` → **HTTP 400** `{\"success\":false,\"error\":{\"code\":\"INVALID_PARAM\",\"message\":\"invalid parameter: invalid_filter:creator\"}}` (or `invalid_filter:mints`). `mint` here is matched as text, like `query`, and is never rejected; to filter by exact address use `POST /screener`. An unsupported filter (e.g. `minRiskScore`/`maxRiskScore`) stays **200** with a `warnings[]` note.",
+        "description": "The same search as `POST /screener`, with the filters as query parameters. All params optional; ranges use min/max-prefixed names. Returns the identical **top-level** body to `POST /screener` — `{ results, total_matches, limit, offset, warnings }`, no `{success, data, error}` wrapper — and the same `x-cache` / `x-total-matches-exact` headers.\n\nError contract: a malformed `creator`, `deployer` or `mints` → **HTTP 400** `{\"success\":false,\"error\":{\"code\":\"INVALID_PARAM\",\"message\":\"invalid parameter: invalid_filter:creator\"}}` (or `invalid_filter:mints`). `mint` here is matched as text, like `query`, and is never rejected; to filter by exact address use `POST /screener`. An unsupported filter (e.g. `minRiskScore`/`maxRiskScore`) stays **200** with a `warnings[]` note.",
         "operationId": "getSearch",
         "tags": [
           "Screener"
@@ -13711,7 +13711,7 @@
             "schema": {
               "type": "string"
             },
-            "description": "Creator/deployer wallet (alias: `deployer`)."
+            "description": "Creator wallet. `deployer` is a separate filter: the dev wallet (the launcher, or the creator where the launcher is not known)."
           },
           {
             "name": "status",

@@ -44,7 +44,7 @@ The risk block in [`/tokens/{mint}/intel`](/api-reference/tokens/token-intel-%E2
 
 ## Signals
 
-There are 13 signals. A graded signal adds more the further the value is past its threshold: `dev_held_high` adds more when the creator holds 30% than when it holds 6%.
+There are 13 signals. A graded signal adds more the further the value is past its threshold: `dev_held_high` adds more when the dev holds 30% than when it holds 6%.
 
 ### Holder concentration (graded)
 
@@ -80,12 +80,14 @@ If a token launched before 2026-04-08, or we do not have its launch, we cannot t
 |---|---|---|---|
 | `insiders_pct_high` | insiders hold &gt; 30% of supply | 5000 | Graded across 30–50%. |
 
-### Creator behavior (graded)
+### Dev behavior (graded)
+
+The dev is the [launcher](/concepts/coverage#token-creators), or the creator where the launcher is not known. `value` has `launcher_held_pct` when the launcher is not the creator, else `creator_held_pct`.
 
 | `code` | Trigger | Weight | Notes |
 |---|---|---|---|
-| `dev_held_high` | creator holds &gt; 5% of supply | 3000 | Graded across 5–30%. Only when the creator is known. |
-| `dev_held_very_high` | creator holds &gt; 30% of supply | 5000 | Graded across 30–100%. Added on top of `dev_held_high`. |
+| `dev_held_high` | dev holds &gt; 5% of supply | 3000 | Graded across 5–30%. Only when the dev is known. |
+| `dev_held_very_high` | dev holds &gt; 30% of supply | 5000 | Graded across 30–100%. Added on top of `dev_held_high`. |
 
 ### Metadata (boolean)
 

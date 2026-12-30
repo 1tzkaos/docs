@@ -3,7 +3,7 @@ title: "Actor charts and wallet tags"
 description: "What the sniper, bundler, insider, whale and smart money tags mean, and how to chart them and the holder count of a token over time."
 ---
 
-Actor charts show how the holders of a token change over time: how many there are, how many are snipers, insiders or bundlers, and how much the creator still holds.
+Actor charts show how the holders of a token change over time: how many there are, how many are snipers, insiders or bundlers, and how much the dev still holds.
 
 ## What the tags mean
 
@@ -12,7 +12,7 @@ Actor charts show how the holders of a token change over time: how many there ar
 | `sniper` | bought the token within 30 slots (about 12 seconds) of its creation, and is not the creator or a bundler |
 | `bundler` | bought the token in the same slot it was created in, and is not the creator |
 | `insider` | holds the token but never bought it on a DEX, for example because it received it in a transfer |
-| `dev` | created the token |
+| `dev` | the [launcher](/concepts/coverage#token-creators), or the creator where the launcher is not known |
 | `smart_money` | in the last 30 days made at least 20 trades and took out at least 5 SOL more than it put in |
 | `whale` | holds more than about $50,000 in SOL and USDC (we check only the most active wallets) |
 | `fresh` | made its first swap in the last 24 hours |
@@ -42,7 +42,7 @@ On the sniper, insider and bundler lists and in the charts, a count can be `null
 }
 ```
 
-`series` is a comma-separated list. The default is all four. `dev` comes back as `dev_held_pct`: the share of supply the creator holds, as a percentage from 0 to 100. `holders` and `dev_held_pct` are `null` when we did not have the full list of holders at that time. There is no bundler series here; use the endpoint below.
+`series` is a comma-separated list. The default is all four. `dev` comes back as `dev_held_pct`: the share of supply the dev holds, as a percentage from 0 to 100. `holders` and `dev_held_pct` are `null` when we did not have the full list of holders at that time. There is no bundler series here; use the endpoint below.
 
 ## Single-series endpoints
 
