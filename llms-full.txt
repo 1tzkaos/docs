@@ -399,6 +399,10 @@ Fix a missing or refused key before you try again: many requests without a valid
 # changelog
 
 
+<Update label="2026-12-30" description="Changed: unknown fee rates on the live trade stream">
+Live trade stream: when we don't know a trade's fee rate, the field is now `null` instead of 0. This affects prop AMM trades and some Raydium trades.
+</Update>
+
 <Update label="2026-12-30" description="Changed: new-token alerts">
 New-token alerts now say whether your followed wallet launched the coin or was only named as its creator. New fields: `wallet_role`, `message` and, when known, `launcher`. Email and Discord text changed to match. See [new-token alerts](/streaming/websocket#new-token-alerts).
 </Update>
