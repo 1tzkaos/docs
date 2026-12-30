@@ -267,7 +267,7 @@
       },
       "DexId": {
         "type": "integer",
-        "description": "Integer DEX identifier used in raw swap rows. Mapping:\n\n| ID | DEX |\n| -- | --- |\n| 1  | `pumpfun` |\n| 2  | `pumpswap` |\n| 3  | `raydium_amm` |\n| 4  | `raydium_clmm` |\n| 5  | `raydium_cpmm` |\n| 6  | `orca` |\n| 7  | `meteora_damm_v2` |\n| 8  | `meteora_dbc` |\n| 9  | `meteora_dlmm` |\n| 10 | `meteora_pools` |",
+        "description": "Integer DEX identifier used in raw swap rows. Mapping:\n\n| ID | DEX |\n| -- | --- |\n| 1  | `pumpfun` |\n| 2  | `pumpswap` |\n| 3  | `raydium_amm` |\n| 4  | `raydium_clmm` |\n| 5  | `raydium_cpmm` |\n| 6  | `orca` |\n| 7  | `meteora_damm_v2` |\n| 8  | `meteora_dbc` |\n| 9  | `meteora_dlmm` |\n| 10 | `meteora_pools` |\n| 11 | `bisonfi` |\n| 12 | `goonfi` |\n| 13 | `solfi_v2` |\n| 14 | `zerofi` |\n| 15 | `humidifi` |\n| 16 | `scorch` |",
         "enum": [
           1,
           2,
@@ -371,18 +371,18 @@
               "number",
               "null"
             ],
-            "description": "The price this trade executed at, in **SOL per whole token** (decimal-adjusted): `sol_amount / (token_amount_atomic / 10**quote_decimals)`. It is computed from the trade's own two legs and nothing else, so do not scale it again. Because it never touches pool reserves, this is the one price field that is correct on all ten venues and across all history; prefer it over `pool_price` whenever you need a price a trade could actually fill at. `null` when no price can be stated: a native-only leg (a swap in a pool not quoted in SOL, with no SOL equivalent), a price of 0, or a token whose decimals are unknown (`quote_decimals` of `0` means unknown, not a zero-decimal token). Replaces `price_per_token`, which is removed and was lamports per atomic unit."
+            "description": "The price this trade executed at, in **SOL per whole token** (decimal-adjusted): `sol_amount / (token_amount_atomic / 10**quote_decimals)`. It is computed from the trade's own two legs and nothing else, so do not scale it again. Because it never touches pool reserves, this is the one price field that is correct on every venue and across all history; prefer it over `pool_price` whenever you need a price a trade could actually fill at. `null` when no price can be stated: a native-only leg (a swap in a pool not quoted in SOL, with no SOL equivalent), a price of 0, or a token whose decimals are unknown (`quote_decimals` of `0` means unknown, not a zero-decimal token). Replaces `price_per_token`, which is removed and was lamports per atomic unit."
           },
           "pool_price": {
             "type": "number",
-            "description": "The pool's own price around this trade, in SOL per whole token. What it measures differs by venue and by date: a reserve ratio on some venues, the pool's spot price on others. On PumpSwap pools that migrated from the pump.fun bonding curve after mid-July 2026 it understates the price by `(sol_reserve + 17.58) / sol_reserve`. Use `price_sol` for the price a trade executed at. See [Data coverage](/concepts/coverage) for each venue."
+            "description": "The pool's own price around this trade, in SOL per whole token. What it measures differs by venue and by date: a reserve ratio on some venues, the pool's spot price on others. On PumpSwap pools that migrated from the pump.fun bonding curve after mid-July 2026 it understates the price by `(sol_reserve + 17.58) / sol_reserve`. Use `price_sol` for the price a trade executed at. `0` or `null` on the prop AMMs, which have no pool price. See [Data coverage](/concepts/coverage) for each venue."
           },
           "price_impact_bps": {
             "type": [
               "integer",
               "null"
             ],
-            "description": "Nullable (the WebSocket feed is nullable too). `null` where no impact was computed: on `meteora_dbc` and `meteora_pools`; on `orca`, `raydium_amm`, `raydium_cpmm`, `raydium_clmm`, `meteora_dlmm` and `meteora_damm_v2` for swaps from before that venue started computing it and for swaps that couldn't be priced; on trades by pump.fun's own Mayhem program (`agent_trade = 2`, and older zero-fee `pumpfun` trades by the same program); and on dust trades whose smaller leg (`sol_amount_lamports` or `token_amount_atomic`, in base units) is under 10,000, where one unit of rounding moves the executed price by more than 1 bp. On REST a `0` is a real reading: on `pumpfun` and `pumpswap` an impact under 1 bp (truncated). On the six venues above the value is the executed price against the pool's price just before the trade, pool fee included, rounded to the nearest bp, so it is never `0`; positive means the price moved against the trader. On `pumpfun` and `pumpswap` it is computed against the pool's own reserves (on `pumpfun` the curve after the trade, so it reads zero or negative). On `pumpswap` the comparison is corrected for the SOL a pump.fun-migrated pool holds outside the account the swap reports, so it does NOT inherit the understatement described for `pool_price`. It measures impact relative to the pool, not slippage against an external reference. REST clamps it to the Int16 range (−32,768 to 32,767); the WebSocket feed carries the full value. The gRPC streams don't carry this field."
+            "description": "Nullable (the WebSocket feed is nullable too). `null` where no impact was computed: on `meteora_dbc`, `meteora_pools` and the prop AMMs (`bisonfi`, `goonfi`, `solfi_v2`, `zerofi`, `humidifi`, `scorch`); on `orca`, `raydium_amm`, `raydium_cpmm`, `raydium_clmm`, `meteora_dlmm` and `meteora_damm_v2` for swaps from before that venue started computing it and for swaps that couldn't be priced; on trades by pump.fun's own Mayhem program (`agent_trade = 2`, and older zero-fee `pumpfun` trades by the same program); and on dust trades whose smaller leg (`sol_amount_lamports` or `token_amount_atomic`, in base units) is under 10,000, where one unit of rounding moves the executed price by more than 1 bp. On REST a `0` is a real reading: on `pumpfun` and `pumpswap` an impact under 1 bp (truncated). On the six venues above the value is the executed price against the pool's price just before the trade, pool fee included, rounded to the nearest bp, so it is never `0`; positive means the price moved against the trader. On `pumpfun` and `pumpswap` it is computed against the pool's own reserves (on `pumpfun` the curve after the trade, so it reads zero or negative). On `pumpswap` the comparison is corrected for the SOL a pump.fun-migrated pool holds outside the account the swap reports, so it does NOT inherit the understatement described for `pool_price`. It measures impact relative to the pool, not slippage against an external reference. REST clamps it to the Int16 range (−32,768 to 32,767); the WebSocket feed carries the full value. The gRPC streams don't carry this field."
           },
           "base_decimals": {
             "type": "integer",
@@ -649,7 +649,13 @@
           "meteora_damm_v2",
           "meteora_dbc",
           "meteora_dlmm",
-          "meteora_pools"
+          "meteora_pools",
+          "bisonfi",
+          "goonfi",
+          "solfi_v2",
+          "zerofi",
+          "humidifi",
+          "scorch"
         ]
       },
       "GlobalStats": {
@@ -5782,7 +5788,13 @@
                 "meteora_damm_v2",
                 "meteora_dbc",
                 "meteora_dlmm",
-                "meteora_pools"
+                "meteora_pools",
+                "bisonfi",
+                "goonfi",
+                "solfi_v2",
+                "zerofi",
+                "humidifi",
+                "scorch"
               ]
             }
           },

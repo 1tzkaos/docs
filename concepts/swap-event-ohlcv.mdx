@@ -7,7 +7,7 @@ import WhichPriceField from '/snippets/which-price-field.mdx';
 
 Most Solana OHLCV APIs poll pool *account state* every block or two and build a candle from those snapshots. The price comes from `reserves_a / reserves_b`, the volume comes from differencing reserves between snapshots.
 
-Dexploit doesn't do that. Candles are built from each successful on-chain swap as soon as the network processes it: we take every swap as it arrives, normalize it across protocols (Pump.fun, PumpSwap, Raydium, Orca, Meteora), and aggregate the events into bars.
+Dexploit doesn't do that. Candles are built from each successful on-chain swap as soon as the network processes it: we take every swap as it arrives, normalize it across protocols (Pump.fun, PumpSwap, Raydium, Orca, Meteora), and aggregate the events into bars. Swaps on [prop AMMs](/concepts/coverage#prop-amms) are in no candle.
 
 ## Why this matters for you
 

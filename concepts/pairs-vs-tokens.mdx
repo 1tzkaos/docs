@@ -19,7 +19,7 @@ For example, BONK trades across pools like these (real shape — fetch the lates
 
 These are different pools — different LP accounts on-chain. They'll have small price differences and different volume profiles.
 
-`protocol` is one of the **granular** DEX names — `pumpfun`, `pumpswap`, `raydium_amm`, `raydium_clmm`, `raydium_cpmm`, `orca`, `meteora_damm_v2`, `meteora_dbc`, `meteora_dlmm`, `meteora_pools`. The full list is `GET /api/v1/protocols`.
+`protocol` is one of the **granular** DEX names — `pumpfun`, `pumpswap`, `raydium_amm`, `raydium_clmm`, `raydium_cpmm`, `orca`, `meteora_damm_v2`, `meteora_dbc`, `meteora_dlmm`, `meteora_pools`, `bisonfi`, `goonfi`, `solfi_v2`, `zerofi`, `humidifi`, `scorch`. The full list is `GET /api/v1/protocols`.
 
 ## What `pair_address` actually is
 
@@ -29,7 +29,7 @@ These are different pools — different LP accounts on-chain. They'll have small
 
 Use [`GET /api/v1/pairs?token_address=...`](/api-reference/pairs/list-pools-pairs) to list every pool we index for a given token, sorted by recent volume. Each pair has a `status`: `migrated` on a pump.fun bonding-curve pair once the token has graduated to an AMM pool, `active` otherwise. A migrated pair is listed last. `trades_not_indexed` means the token has graduated and its pool is known, but we hold no swaps for it yet (`recent_volume_sol` is 0, no candles); it is temporary.
 
-Each pair also names its quote side: `quote_mint`, `quote_symbol` and `quote_kind` (`sol`, or `token` for a pool quoted in another token such as USDC), plus `native_candles` and `recent_volume_quote`. A pool quoted in another token reads `recent_volume_sol: 0` unless some of its trades could be valued in SOL; its volume is in `recent_volume_quote`, in the quote token's atomic units. The list is ranked by volume over the last 24 hours, in SOL terms. A USDC or USDT pool counts at its SOL value, so it can be listed before a SOL pool even when it reads `recent_volume_sol: 0`. A `trades_not_indexed` pair carries `null` for all five.
+Each pair also names its quote side: `quote_mint`, `quote_symbol` and `quote_kind` (`sol`, or `token` for a pool quoted in another token such as USDC), plus `native_candles` and `recent_volume_quote`. A pool quoted in another token reads `recent_volume_sol: 0` unless some of its trades could be valued in SOL; its volume is in `recent_volume_quote`, in the quote token's atomic units. The list is ranked by volume over the last 24 hours, in SOL terms. A USDC or USDT pool counts at its SOL value, so it can be listed before a SOL pool even when it reads `recent_volume_sol: 0`. A pool of a [prop AMM](/concepts/coverage#prop-amms) comes after all other pools, whatever its volume, and has no candles. A `trades_not_indexed` pair carries `null` for all five.
 
 ```bash
 curl -H 'X-API-Key: ohlcv_live_sk_<your_key>' \

@@ -58,14 +58,14 @@ The answer has a `swaps` list, because one transaction can hold several swaps. A
 | `quote_decimals` | The decimals of that token, despite the name. `0` means we do not know them. |
 | `sol_amount` | The SOL side in whole SOL, or `null` when there is no SOL value |
 | `price_sol` | SOL per token in this trade, or `null` |
-| `dex` | The exchange, as a number from 1 to 10 |
+| `dex` | The exchange, as a number from 1 to 16 |
 | `pair_address` | The pool |
 | `user` | The wallet that made the swap. It can differ between swaps of one transaction, and from the wallet that paid the fee. |
 | `timestamp` | Unix time in milliseconds |
 
 The token amount people expect to see is `token_amount_atomic` divided by 10 to the power of `quote_decimals`.
 
-The `dex` numbers are 1 `pumpfun`, 2 `pumpswap`, 3 `raydium_amm`, 4 `raydium_clmm`, 5 `raydium_cpmm`, 6 `orca`, 7 `meteora_damm_v2`, 8 `meteora_dbc`, 9 `meteora_dlmm` and 10 `meteora_pools`.
+The `dex` numbers are 1 `pumpfun`, 2 `pumpswap`, 3 `raydium_amm`, 4 `raydium_clmm`, 5 `raydium_cpmm`, 6 `orca`, 7 `meteora_damm_v2`, 8 `meteora_dbc`, 9 `meteora_dlmm`, 10 `meteora_pools`, 11 `bisonfi`, 12 `goonfi`, 13 `solfi_v2`, 14 `zerofi`, 15 `humidifi` and 16 `scorch`.
 
 ## Pools that are not priced in SOL
 
@@ -91,7 +91,8 @@ const KEY = process.env.DEXPLOIT_API_KEY;
 if (!KEY) throw new Error("Set DEXPLOIT_API_KEY to your API key.");
 const API_URL = "https://api.dexploit.dev";
 const DEX = ["?", "pumpfun", "pumpswap", "raydium_amm", "raydium_clmm", "raydium_cpmm", "orca",
-  "meteora_damm_v2", "meteora_dbc", "meteora_dlmm", "meteora_pools"];
+  "meteora_damm_v2", "meteora_dbc", "meteora_dlmm", "meteora_pools",
+  "bisonfi", "goonfi", "solfi_v2", "zerofi", "humidifi", "scorch"];
 
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
@@ -177,7 +178,8 @@ import requests
 KEY = os.environ.get("DEXPLOIT_API_KEY") or sys.exit("Set DEXPLOIT_API_KEY to your API key.")
 API_URL = "https://api.dexploit.dev"
 DEX = ["?", "pumpfun", "pumpswap", "raydium_amm", "raydium_clmm", "raydium_cpmm", "orca",
-       "meteora_damm_v2", "meteora_dbc", "meteora_dlmm", "meteora_pools"]
+       "meteora_damm_v2", "meteora_dbc", "meteora_dlmm", "meteora_pools",
+       "bisonfi", "goonfi", "solfi_v2", "zerofi", "humidifi", "scorch"]
 
 
 def num(n, digits=15):

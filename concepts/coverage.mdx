@@ -12,7 +12,7 @@ Different kinds of data start on different dates, and some hours are missing. An
 
 ## Supported venues
 
-Dexploit covers **10 Solana DEX programs**. A swap names its venue in `dex`: a number from `1` to `10` on REST `/swaps*`, the name everywhere else. [`GET /api/v1/protocols`](/api-reference/stats-&-trends/list-supported-dex-protocols) returns the current list.
+Dexploit covers **16 Solana DEX programs**. A swap names its venue in `dex`: a number from `1` to `16` on REST `/swaps*`, the name everywhere else. [`GET /api/v1/protocols`](/api-reference/stats-&-trends/list-supported-dex-protocols) returns the current list.
 
 | Venue | `dex` name | Number | Add and remove liquidity events |
 | --- | --- | --- | --- |
@@ -26,6 +26,21 @@ Dexploit covers **10 Solana DEX programs**. A swap names its venue in `dex`: a n
 | Meteora DBC (bonding curve) | `meteora_dbc` | `8` | None: a curve has no liquidity to add |
 | Meteora DLMM | `meteora_dlmm` | `9` | Yes |
 | Meteora Dynamic AMM (Pools) | `meteora_pools` | `10` | Only removals, since 2026-12-25 |
+| BisonFi (prop AMM) | `bisonfi` | `11` | None |
+| GoonFi (prop AMM) | `goonfi` | `12` | None |
+| SolFi V2 (prop AMM) | `solfi_v2` | `13` | None |
+| ZeroFi (prop AMM) | `zerofi` | `14` | None |
+| HumidiFi (prop AMM) | `humidifi` | `15` | None |
+| Scorch (prop AMM) | `scorch` | `16` | None |
+
+### Prop AMMs
+
+BisonFi, GoonFi, SolFi V2, ZeroFi, HumidiFi and Scorch are proprietary AMMs (prop AMMs): a market maker sets the price, and there is no public liquidity.
+
+- Their swaps start on 2026-12-29 at 08:48:47 UTC. We have none from before.
+- Their swaps count in a token's volume. They never set a token's price, and they are in no candle.
+- `price_sol` is what the trade paid. There is no pool price: `pool_price` is `0` or `null`.
+- `price_impact_bps`, `fee_lamports` and the `virtual_*` reserves are `null`. `real_sol_reserves` is filled when the pool is quoted in SOL, and `null` when it is not.
 
 ### SOL-quoted and other pools
 

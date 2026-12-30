@@ -39,6 +39,7 @@ For a USD price, multiply by the SOL/USD rate.
 | `pumpfun`, `pumpswap`, `raydium_amm`, `raydium_cpmm` | the ratio of the pool's reserves, within about a fee of the executed price |
 | `raydium_clmm`, `orca`, `meteora_damm_v2`, `meteora_dbc`, `meteora_dlmm` | the pool's own spot price; older rows on all but `raydium_clmm` hold a reserve ratio that can be far off |
 | `meteora_pools` | the executed price |
+| `bisonfi`, `goonfi`, `solfi_v2`, `zerofi`, `humidifi`, `scorch` | not known: `0` or `null` |
 
 On PumpSwap pools that graduated from pump.fun after mid-July 2026 it is too low: about 17.58 SOL of the pool is not in the reported reserve. The error is `(sol_reserve + 17.58) / sol_reserve`, so it is small on a deep pool and large on a nearly empty one.
 
@@ -62,7 +63,7 @@ The value is capped at 32767 (≥ 327.67%): a `32767` means the price moved agai
 
 It's `null`:
 
-- on `meteora_dbc` and `meteora_pools`;
+- on `meteora_dbc`, `meteora_pools` and the prop AMMs (`bisonfi`, `goonfi`, `solfi_v2`, `zerofi`, `humidifi`, `scorch`);
 - on the six venues in the second row, for swaps from before that venue started computing it, and for swaps that couldn't be priced;
 - on trades made by pump.fun's own Mayhem program (`agent_trade = 2`), and on older zero-fee `pumpfun` trades by the same program from before `agent_trade` existed;
 - on **dust trades**, where the smaller leg (`sol_amount_lamports` or `token_amount_atomic`, in base units) is under **10,000**. At that size one unit of integer rounding moves the executed price by more than 1 bp, so any number would be rounding noise.

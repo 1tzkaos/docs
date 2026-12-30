@@ -164,6 +164,12 @@ VENUE_LABELS = {
     "meteora_dbc": "Meteora DBC",
     "meteora_dlmm": "Meteora DLMM",
     "meteora_pools": "Meteora Pools",
+    "bisonfi": "BisonFi",
+    "goonfi": "GoonFi",
+    "solfi_v2": "SolFi V2",
+    "zerofi": "ZeroFi",
+    "humidifi": "HumidiFi",
+    "scorch": "Scorch",
 }
 
 TIMEFRAME_LABELS = {
@@ -247,9 +253,9 @@ def duration(hours: int) -> str:
     return f"{days} d {rem} h" if rem else f"{days} d"
 
 
-def venue_list(venues: list[str]) -> str:
-    """Collapse a venue set to something a reader can scan."""
-    if len(venues) == len(VENUE_LABELS):
+def venue_list(venues: list[str], live: set[str]) -> str:
+    """Collapse a venue set to something a reader can scan. `live`: the venues that had data when the gap began."""
+    if live and live <= set(venues):
         return "**every venue**"
     families = {
         "raydium": {"raydium_amm", "raydium_clmm", "raydium_cpmm"},
@@ -332,9 +338,10 @@ def render(census, gaps, ladder, generated_at: str, full_from: str) -> str:
         w("| --- | --- | --- |")
         for g in gaps:
             start, resumed = hour(g["gap_start"]), hour(g["resumed"])
+            live = {r["venue"] for r in census if r["first_hour"] <= g["gap_start"]}
             w(
                 f"| {start} → {resumed} | {duration(int(g['hours']))} | "
-                f"{venue_list(g['venues'])} |"
+                f"{venue_list(g['venues'], live)} |"
             )
         w("")
     return "\n".join(out) + "\n"

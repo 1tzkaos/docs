@@ -76,7 +76,7 @@ enum ProtocolType {
 }
 ```
 
-The enum has five values. Swaps on Orca and on every Meteora venue arrive as `PROTOCOL_AMM`. The request's `protocols` filter also accepts `orca`, `meteora_damm_v2`, `meteora_dbc`, `meteora_dlmm`, `meteora_pools`, `raydium_amm`, `raydium_clmm` and `raydium_cpmm`.
+The enum has five values. Swaps on Orca, on every Meteora venue and on the [prop AMMs](/concepts/coverage#prop-amms) arrive as `PROTOCOL_AMM`. The request's `protocols` filter also accepts `orca`, `meteora_damm_v2`, `meteora_dbc`, `meteora_dlmm`, `meteora_pools`, `raydium_amm`, `raydium_clmm`, `raydium_cpmm`, `bisonfi`, `goonfi`, `solfi_v2`, `zerofi`, `humidifi` and `scorch`.
 
 `price`, `token_balance`, and `sol_balance` are already decimal-adjusted doubles (not raw lamports/atomic units). `price` is SOL per whole token (the pool's `pool_price`, otherwise the executed price, decimal-adjusted). A swap with no stateable price (a zero token amount, or unknown token decimals) is skipped: it is never sent as a raw lamports-per-atom ratio. `liquidity` and `creator` are protocol-specific and absent on some venues.
 

@@ -19,7 +19,7 @@
 - [Swap-event OHLCV](https://docs.dexploit.dev/concepts/swap-event-ohlcv)
 - [Timeframes & resolution](https://docs.dexploit.dev/concepts/timeframes-resolution)
 - [Risk score](https://docs.dexploit.dev/concepts/risk-score)
-- [Data coverage](https://docs.dexploit.dev/concepts/coverage): the 10 supported DEXes, where data starts and known gaps
+- [Data coverage](https://docs.dexploit.dev/concepts/coverage): the 16 supported DEXes, where data starts and known gaps
 - [Actor charts and wallet tags](https://docs.dexploit.dev/concepts/actor-charts): what sniper, insider, bundler, whale and smart money mean, and their counts over time
 - [Wallet portfolio](https://docs.dexploit.dev/concepts/wallet-portfolio): holdings, trades, daily value chart and FIFO PnL
 

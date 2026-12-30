@@ -3,6 +3,10 @@ title: "Changelog"
 description: "Changes to the Dexploit API that affect your client, newest first."
 ---
 
+<Update label="2026-12-29" description="Added: swaps from six prop AMMs">
+Swaps from BisonFi, GoonFi, SolFi V2, ZeroFi, HumidiFi and Scorch, since 2026-12-29 08:48:47 UTC. Their `dex` numbers are 11 to 16. If you do not filter by `dex`, you now get these swaps too, so your code must accept the new values. They count in a token's volume, but do not set its price or candles. See [prop AMMs](/concepts/coverage#prop-amms).
+</Update>
+
 <Update label="2026-12-29" description="Added: live token stats">
 Two rooms on `/ws/swaps`, on every plan: `stats:new` for new tokens and `holders:{mint}` for the holder list of a young token. See [token stats](/streaming/websocket#live-token-stats).
 </Update>

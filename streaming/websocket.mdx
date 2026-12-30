@@ -76,7 +76,7 @@ All filters are optional and combine as AND. Set to `null` or omit to disable.
 | `pools` | `string[]` | Filter by pool address (see [Pairs vs tokens](/concepts/pairs-vs-tokens)). |
 | `tokens` | `string[]` | Filter by token mint. |
 | `traders` | `string[]` | Filter by trader wallet. |
-| `dexes` | `string[]` | Values: `pumpfun`, `pumpswap`, `raydium_amm`, `raydium_clmm`, `raydium_cpmm`, `orca`, `meteora_damm_v2`, `meteora_dbc`, `meteora_dlmm`, `meteora_pools`. |
+| `dexes` | `string[]` | Values: `pumpfun`, `pumpswap`, `raydium_amm`, `raydium_clmm`, `raydium_cpmm`, `orca`, `meteora_damm_v2`, `meteora_dbc`, `meteora_dlmm`, `meteora_pools`, `bisonfi`, `goonfi`, `solfi_v2`, `zerofi`, `humidifi`, `scorch`. |
 | `min_sol` | `number` (whole SOL) | Minimum swap size in SOL, a decimal (`0.5` is half a SOL). A value of 1,000,000 or more is refused (see below): it is lamports sent to the old lamports-valued `min_sol`. |
 | `max_sol` | `number` (whole SOL) | Maximum swap size in SOL, a decimal. Same refusal rule. |
 | `min_lamports` | `number` (lamports) | Minimum swap size in lamports, a u64 integer. 1 SOL = 1,000,000,000 lamports. Send this **or** `min_sol`, not two that disagree. |
@@ -514,6 +514,7 @@ connect();
 | `pumpswap`, `raydium_amm`, `raydium_clmm`, `raydium_cpmm`, `orca`, `meteora_damm_v2`, `meteora_dlmm` | Yes |
 | `meteora_pools` | Only withdrawals, since 2026-12-25 |
 | `pumpfun`, `meteora_dbc` | No deposits or withdrawals: on a bonding curve there is no liquidity to add or remove |
+| `bisonfi`, `goonfi`, `solfi_v2`, `zerofi`, `humidifi`, `scorch` | None: these are [prop AMMs](/concepts/coverage#prop-amms) |
 
 <Warning>
 No rug alert does not mean a token is safe. A creator can also sell their tokens, and bonding curves send no rug alerts.

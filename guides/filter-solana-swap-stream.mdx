@@ -3,7 +3,7 @@ title: "Filter a live Solana swap stream"
 description: "Subscribe to Solana DEX swaps over WebSocket by pool, wallet, token, size or exchange, with a client in TypeScript and Python that reconnects by itself."
 ---
 
-One WebSocket connection carries every swap we index, from ten Solana exchange programs. You send a filter, and from then on you receive only the swaps that match it. The filters below can be pasted as they are once you put your own addresses in.
+One WebSocket connection carries every swap we index, from 16 Solana exchange programs. You send a filter, and from then on you receive only the swaps that match it. The filters below can be pasted as they are once you put your own addresses in.
 
 You need an [API key](https://dexploit.dev/register). The Free tier allows one open stream at a time, which is enough for everything on this page.
 
@@ -73,7 +73,7 @@ Some pools are priced in another token, such as USDC. When we have no SOL value 
 { "type": "subscribe", "filters": { "dexes": ["raydium_amm", "raydium_clmm", "raydium_cpmm"] } }
 ```
 
-Raydium has three programs, so all of Raydium takes three names. The others are `pumpfun`, `pumpswap`, `orca`, `meteora_damm_v2`, `meteora_dbc`, `meteora_dlmm` and `meteora_pools`.
+Raydium has three programs, so all of Raydium takes three names. The others are `pumpfun`, `pumpswap`, `orca`, `meteora_damm_v2`, `meteora_dbc`, `meteora_dlmm`, `meteora_pools`, `bisonfi`, `goonfi`, `solfi_v2`, `zerofi`, `humidifi` and `scorch`.
 
 ## Combine filters
 

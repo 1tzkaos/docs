@@ -8,7 +8,7 @@
 # index
 
 
-Dexploit gives you Solana DEX data over REST, WebSocket, gRPC and GraphQL: live swaps from [10 DEX programs](/concepts/coverage), OHLCV candles built from those swaps, and data on tokens, holders and wallets.
+Dexploit gives you Solana DEX data over REST, WebSocket, gRPC and GraphQL: live swaps from [16 DEX programs](/concepts/coverage), OHLCV candles, and data on tokens, holders and wallets.
 
 ## Get started
 
@@ -399,6 +399,10 @@ Fix a missing or refused key before you try again: many requests without a valid
 # changelog
 
 
+<Update label="2026-12-29" description="Added: swaps from six prop AMMs">
+Swaps from BisonFi, GoonFi, SolFi V2, ZeroFi, HumidiFi and Scorch, since 2026-12-29 08:48:47 UTC. Their `dex` numbers are 11 to 16. If you do not filter by `dex`, you now get these swaps too, so your code must accept the new values. They count in a token's volume, but do not set its price or candles. See [prop AMMs](/concepts/coverage#prop-amms).
+</Update>
+
 <Update label="2026-12-29" description="Added: live token stats">
 Two rooms on `/ws/swaps`, on every plan: `stats:new` for new tokens and `holders:{mint}` for the holder list of a young token. See [token stats](/streaming/websocket#live-token-stats).
 </Update>
@@ -757,7 +761,7 @@ A SOL field with no SOL value is `null`, never `0`. Handle `null` before you do 
 # guides/filter-solana-swap-stream
 
 
-One WebSocket connection carries every swap we index, from ten Solana exchange programs. You send a filter, and from then on you receive only the swaps that match it. The filters below can be pasted as they are once you put your own addresses in.
+One WebSocket connection carries every swap we index, from 16 Solana exchange programs. You send a filter, and from then on you receive only the swaps that match it. The filters below can be pasted as they are once you put your own addresses in.
 
 You need an [API key](https://dexploit.dev/register). The Free tier allows one open stream at a time, which is enough for everything on this page.
 
@@ -827,7 +831,7 @@ Some pools are priced in another token, such as USDC. When we have no SOL value 
 { "type": "subscribe", "filters": { "dexes": ["raydium_amm", "raydium_clmm", "raydium_cpmm"] } }
 ```
 
-Raydium has three programs, so all of Raydium takes three names. The others are `pumpfun`, `pumpswap`, `orca`, `meteora_damm_v2`, `meteora_dbc`, `meteora_dlmm` and `meteora_pools`.
+Raydium has three programs, so all of Raydium takes three names. The others are `pumpfun`, `pumpswap`, `orca`, `meteora_damm_v2`, `meteora_dbc`, `meteora_dlmm`, `meteora_pools`, `bisonfi`, `goonfi`, `solfi_v2`, `zerofi`, `humidifi` and `scorch`.
 
 ## Combine filters
 
@@ -1295,14 +1299,14 @@ The answer has a `swaps` list, because one transaction can hold several swaps. A
 | `quote_decimals` | The decimals of that token, despite the name. `0` means we do not know them. |
 | `sol_amount` | The SOL side in whole SOL, or `null` when there is no SOL value |
 | `price_sol` | SOL per token in this trade, or `null` |
-| `dex` | The exchange, as a number from 1 to 10 |
+| `dex` | The exchange, as a number from 1 to 16 |
 | `pair_address` | The pool |
 | `user` | The wallet that made the swap. It can differ between swaps of one transaction, and from the wallet that paid the fee. |
 | `timestamp` | Unix time in milliseconds |
 
 The token amount people expect to see is `token_amount_atomic` divided by 10 to the power of `quote_decimals`.
 
-The `dex` numbers are 1 `pumpfun`, 2 `pumpswap`, 3 `raydium_amm`, 4 `raydium_clmm`, 5 `raydium_cpmm`, 6 `orca`, 7 `meteora_damm_v2`, 8 `meteora_dbc`, 9 `meteora_dlmm` and 10 `meteora_pools`.
+The `dex` numbers are 1 `pumpfun`, 2 `pumpswap`, 3 `raydium_amm`, 4 `raydium_clmm`, 5 `raydium_cpmm`, 6 `orca`, 7 `meteora_damm_v2`, 8 `meteora_dbc`, 9 `meteora_dlmm`, 10 `meteora_pools`, 11 `bisonfi`, 12 `goonfi`, 13 `solfi_v2`, 14 `zerofi`, 15 `humidifi` and 16 `scorch`.
 
 ## Pools that are not priced in SOL
 
@@ -1328,7 +1332,8 @@ const KEY = process.env.DEXPLOIT_API_KEY;
 if (!KEY) throw new Error("Set DEXPLOIT_API_KEY to your API key.");
 const API_URL = "https://api.dexploit.dev";
 const DEX = ["?", "pumpfun", "pumpswap", "raydium_amm", "raydium_clmm", "raydium_cpmm", "orca",
-  "meteora_damm_v2", "meteora_dbc", "meteora_dlmm", "meteora_pools"];
+  "meteora_damm_v2", "meteora_dbc", "meteora_dlmm", "meteora_pools",
+  "bisonfi", "goonfi", "solfi_v2", "zerofi", "humidifi", "scorch"];
 
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
@@ -1414,7 +1419,8 @@ import requests
 KEY = os.environ.get("DEXPLOIT_API_KEY") or sys.exit("Set DEXPLOIT_API_KEY to your API key.")
 API_URL = "https://api.dexploit.dev"
 DEX = ["?", "pumpfun", "pumpswap", "raydium_amm", "raydium_clmm", "raydium_cpmm", "orca",
-       "meteora_damm_v2", "meteora_dbc", "meteora_dlmm", "meteora_pools"]
+       "meteora_damm_v2", "meteora_dbc", "meteora_dlmm", "meteora_pools",
+       "bisonfi", "goonfi", "solfi_v2", "zerofi", "humidifi", "scorch"]
 
 
 def num(n, digits=15):
@@ -1818,7 +1824,7 @@ For example, BONK trades across pools like these (real shape — fetch the lates
 
 These are different pools — different LP accounts on-chain. They'll have small price differences and different volume profiles.
 
-`protocol` is one of the **granular** DEX names — `pumpfun`, `pumpswap`, `raydium_amm`, `raydium_clmm`, `raydium_cpmm`, `orca`, `meteora_damm_v2`, `meteora_dbc`, `meteora_dlmm`, `meteora_pools`. The full list is `GET /api/v1/protocols`.
+`protocol` is one of the **granular** DEX names — `pumpfun`, `pumpswap`, `raydium_amm`, `raydium_clmm`, `raydium_cpmm`, `orca`, `meteora_damm_v2`, `meteora_dbc`, `meteora_dlmm`, `meteora_pools`, `bisonfi`, `goonfi`, `solfi_v2`, `zerofi`, `humidifi`, `scorch`. The full list is `GET /api/v1/protocols`.
 
 ## What `pair_address` actually is
 
@@ -1828,7 +1834,7 @@ These are different pools — different LP accounts on-chain. They'll have small
 
 Use [`GET /api/v1/pairs?token_address=...`](/api-reference/pairs/list-pools-pairs) to list every pool we index for a given token, sorted by recent volume. Each pair has a `status`: `migrated` on a pump.fun bonding-curve pair once the token has graduated to an AMM pool, `active` otherwise. A migrated pair is listed last. `trades_not_indexed` means the token has graduated and its pool is known, but we hold no swaps for it yet (`recent_volume_sol` is 0, no candles); it is temporary.
 
-Each pair also names its quote side: `quote_mint`, `quote_symbol` and `quote_kind` (`sol`, or `token` for a pool quoted in another token such as USDC), plus `native_candles` and `recent_volume_quote`. A pool quoted in another token reads `recent_volume_sol: 0` unless some of its trades could be valued in SOL; its volume is in `recent_volume_quote`, in the quote token's atomic units. The list is ranked by volume over the last 24 hours, in SOL terms. A USDC or USDT pool counts at its SOL value, so it can be listed before a SOL pool even when it reads `recent_volume_sol: 0`. A `trades_not_indexed` pair carries `null` for all five.
+Each pair also names its quote side: `quote_mint`, `quote_symbol` and `quote_kind` (`sol`, or `token` for a pool quoted in another token such as USDC), plus `native_candles` and `recent_volume_quote`. A pool quoted in another token reads `recent_volume_sol: 0` unless some of its trades could be valued in SOL; its volume is in `recent_volume_quote`, in the quote token's atomic units. The list is ranked by volume over the last 24 hours, in SOL terms. A USDC or USDT pool counts at its SOL value, so it can be listed before a SOL pool even when it reads `recent_volume_sol: 0`. A pool of a [prop AMM](/concepts/coverage#prop-amms) comes after all other pools, whatever its volume, and has no candles. A `trades_not_indexed` pair carries `null` for all five.
 
 ```bash
 curl -H 'X-API-Key: ohlcv_live_sk_<your_key>' \
@@ -1877,7 +1883,7 @@ Token endpoints such as `/tokens/{mint}` take a mint too. For candles from one s
 
 Most Solana OHLCV APIs poll pool *account state* every block or two and build a candle from those snapshots. The price comes from `reserves_a / reserves_b`, the volume comes from differencing reserves between snapshots.
 
-Dexploit doesn't do that. Candles are built from each successful on-chain swap as soon as the network processes it: we take every swap as it arrives, normalize it across protocols (Pump.fun, PumpSwap, Raydium, Orca, Meteora), and aggregate the events into bars.
+Dexploit doesn't do that. Candles are built from each successful on-chain swap as soon as the network processes it: we take every swap as it arrives, normalize it across protocols (Pump.fun, PumpSwap, Raydium, Orca, Meteora), and aggregate the events into bars. Swaps on [prop AMMs](/concepts/coverage#prop-amms) are in no candle.
 
 ## Why this matters for you
 
@@ -1967,6 +1973,7 @@ For a USD price, multiply by the SOL/USD rate.
 | `pumpfun`, `pumpswap`, `raydium_amm`, `raydium_cpmm` | the ratio of the pool's reserves, within about a fee of the executed price |
 | `raydium_clmm`, `orca`, `meteora_damm_v2`, `meteora_dbc`, `meteora_dlmm` | the pool's own spot price; older rows on all but `raydium_clmm` hold a reserve ratio that can be far off |
 | `meteora_pools` | the executed price |
+| `bisonfi`, `goonfi`, `solfi_v2`, `zerofi`, `humidifi`, `scorch` | not known: `0` or `null` |
 
 On PumpSwap pools that graduated from pump.fun after mid-July 2026 it is too low: about 17.58 SOL of the pool is not in the reported reserve. The error is `(sol_reserve + 17.58) / sol_reserve`, so it is small on a deep pool and large on a nearly empty one.
 
@@ -1990,7 +1997,7 @@ The value is capped at 32767 (≥ 327.67%): a `32767` means the price moved agai
 
 It's `null`:
 
-- on `meteora_dbc` and `meteora_pools`;
+- on `meteora_dbc`, `meteora_pools` and the prop AMMs (`bisonfi`, `goonfi`, `solfi_v2`, `zerofi`, `humidifi`, `scorch`);
 - on the six venues in the second row, for swaps from before that venue started computing it, and for swaps that couldn't be priced;
 - on trades made by pump.fun's own Mayhem program (`agent_trade = 2`), and on older zero-fee `pumpfun` trades by the same program from before `agent_trade` existed;
 - on **dust trades**, where the smaller leg (`sol_amount_lamports` or `token_amount_atomic`, in base units) is under **10,000**. At that size one unit of integer rounding moves the executed price by more than 1 bp, so any number would be rounding noise.
@@ -2477,6 +2484,12 @@ Different kinds of data start on different dates, and some hours are missing. An
 | Meteora DBC (`meteora_dbc`) | 2026-06-09 |
 | Meteora DLMM (`meteora_dlmm`) | 2026-06-09 |
 | Meteora Pools (`meteora_pools`) | 2026-06-09 |
+| BisonFi (`bisonfi`) | 2026-12-29 |
+| GoonFi (`goonfi`) | 2026-12-29 |
+| SolFi V2 (`solfi_v2`) | 2026-12-29 |
+| ZeroFi (`zerofi`) | 2026-12-29 |
+| HumidiFi (`humidifi`) | 2026-12-29 |
+| Scorch (`scorch`) | 2026-12-29 |
 
 ### How long candles are kept
 
@@ -2518,7 +2531,7 @@ In these windows we have no swaps for the venues named. The list holds every gap
 | 2026-09-09 02:00Z → 2026-09-09 12:00Z | 10 h | all Raydium venues |
 ## Supported venues
 
-Dexploit covers **10 Solana DEX programs**. A swap names its venue in `dex`: a number from `1` to `10` on REST `/swaps*`, the name everywhere else. [`GET /api/v1/protocols`](/api-reference/stats-&-trends/list-supported-dex-protocols) returns the current list.
+Dexploit covers **16 Solana DEX programs**. A swap names its venue in `dex`: a number from `1` to `16` on REST `/swaps*`, the name everywhere else. [`GET /api/v1/protocols`](/api-reference/stats-&-trends/list-supported-dex-protocols) returns the current list.
 
 | Venue | `dex` name | Number | Add and remove liquidity events |
 | --- | --- | --- | --- |
@@ -2532,6 +2545,21 @@ Dexploit covers **10 Solana DEX programs**. A swap names its venue in `dex`: a n
 | Meteora DBC (bonding curve) | `meteora_dbc` | `8` | None: a curve has no liquidity to add |
 | Meteora DLMM | `meteora_dlmm` | `9` | Yes |
 | Meteora Dynamic AMM (Pools) | `meteora_pools` | `10` | Only removals, since 2026-12-25 |
+| BisonFi (prop AMM) | `bisonfi` | `11` | None |
+| GoonFi (prop AMM) | `goonfi` | `12` | None |
+| SolFi V2 (prop AMM) | `solfi_v2` | `13` | None |
+| ZeroFi (prop AMM) | `zerofi` | `14` | None |
+| HumidiFi (prop AMM) | `humidifi` | `15` | None |
+| Scorch (prop AMM) | `scorch` | `16` | None |
+
+### Prop AMMs
+
+BisonFi, GoonFi, SolFi V2, ZeroFi, HumidiFi and Scorch are proprietary AMMs (prop AMMs): a market maker sets the price, and there is no public liquidity.
+
+- Their swaps start on 2026-12-29 at 08:48:47 UTC. We have none from before.
+- Their swaps count in a token's volume. They never set a token's price, and they are in no candle.
+- `price_sol` is what the trade paid. There is no pool price: `pool_price` is `0` or `null`.
+- `price_impact_bps`, `fee_lamports` and the `virtual_*` reserves are `null`. `real_sol_reserves` is filled when the pool is quoted in SOL, and `null` when it is not.
 
 ### SOL-quoted and other pools
 
@@ -2582,6 +2610,7 @@ For a USD price, multiply by the SOL/USD rate.
 | `pumpfun`, `pumpswap`, `raydium_amm`, `raydium_cpmm` | the ratio of the pool's reserves, within about a fee of the executed price |
 | `raydium_clmm`, `orca`, `meteora_damm_v2`, `meteora_dbc`, `meteora_dlmm` | the pool's own spot price; older rows on all but `raydium_clmm` hold a reserve ratio that can be far off |
 | `meteora_pools` | the executed price |
+| `bisonfi`, `goonfi`, `solfi_v2`, `zerofi`, `humidifi`, `scorch` | not known: `0` or `null` |
 
 On PumpSwap pools that graduated from pump.fun after mid-July 2026 it is too low: about 17.58 SOL of the pool is not in the reported reserve. The error is `(sol_reserve + 17.58) / sol_reserve`, so it is small on a deep pool and large on a nearly empty one.
 
@@ -2605,7 +2634,7 @@ The value is capped at 32767 (≥ 327.67%): a `32767` means the price moved agai
 
 It's `null`:
 
-- on `meteora_dbc` and `meteora_pools`;
+- on `meteora_dbc`, `meteora_pools` and the prop AMMs (`bisonfi`, `goonfi`, `solfi_v2`, `zerofi`, `humidifi`, `scorch`);
 - on the six venues in the second row, for swaps from before that venue started computing it, and for swaps that couldn't be priced;
 - on trades made by pump.fun's own Mayhem program (`agent_trade = 2`), and on older zero-fee `pumpfun` trades by the same program from before `agent_trade` existed;
 - on **dust trades**, where the smaller leg (`sol_amount_lamports` or `token_amount_atomic`, in base units) is under **10,000**. At that size one unit of integer rounding moves the executed price by more than 1 bp, so any number would be rounding noise.
@@ -2857,7 +2886,7 @@ All filters are optional and combine as AND. Set to `null` or omit to disable.
 | `pools` | `string[]` | Filter by pool address (see [Pairs vs tokens](/concepts/pairs-vs-tokens)). |
 | `tokens` | `string[]` | Filter by token mint. |
 | `traders` | `string[]` | Filter by trader wallet. |
-| `dexes` | `string[]` | Values: `pumpfun`, `pumpswap`, `raydium_amm`, `raydium_clmm`, `raydium_cpmm`, `orca`, `meteora_damm_v2`, `meteora_dbc`, `meteora_dlmm`, `meteora_pools`. |
+| `dexes` | `string[]` | Values: `pumpfun`, `pumpswap`, `raydium_amm`, `raydium_clmm`, `raydium_cpmm`, `orca`, `meteora_damm_v2`, `meteora_dbc`, `meteora_dlmm`, `meteora_pools`, `bisonfi`, `goonfi`, `solfi_v2`, `zerofi`, `humidifi`, `scorch`. |
 | `min_sol` | `number` (whole SOL) | Minimum swap size in SOL, a decimal (`0.5` is half a SOL). A value of 1,000,000 or more is refused (see below): it is lamports sent to the old lamports-valued `min_sol`. |
 | `max_sol` | `number` (whole SOL) | Maximum swap size in SOL, a decimal. Same refusal rule. |
 | `min_lamports` | `number` (lamports) | Minimum swap size in lamports, a u64 integer. 1 SOL = 1,000,000,000 lamports. Send this **or** `min_sol`, not two that disagree. |
@@ -2962,6 +2991,7 @@ For a USD price, multiply by the SOL/USD rate.
 | `pumpfun`, `pumpswap`, `raydium_amm`, `raydium_cpmm` | the ratio of the pool's reserves, within about a fee of the executed price |
 | `raydium_clmm`, `orca`, `meteora_damm_v2`, `meteora_dbc`, `meteora_dlmm` | the pool's own spot price; older rows on all but `raydium_clmm` hold a reserve ratio that can be far off |
 | `meteora_pools` | the executed price |
+| `bisonfi`, `goonfi`, `solfi_v2`, `zerofi`, `humidifi`, `scorch` | not known: `0` or `null` |
 
 On PumpSwap pools that graduated from pump.fun after mid-July 2026 it is too low: about 17.58 SOL of the pool is not in the reported reserve. The error is `(sol_reserve + 17.58) / sol_reserve`, so it is small on a deep pool and large on a nearly empty one.
 
@@ -2985,7 +3015,7 @@ The value is capped at 32767 (≥ 327.67%): a `32767` means the price moved agai
 
 It's `null`:
 
-- on `meteora_dbc` and `meteora_pools`;
+- on `meteora_dbc`, `meteora_pools` and the prop AMMs (`bisonfi`, `goonfi`, `solfi_v2`, `zerofi`, `humidifi`, `scorch`);
 - on the six venues in the second row, for swaps from before that venue started computing it, and for swaps that couldn't be priced;
 - on trades made by pump.fun's own Mayhem program (`agent_trade = 2`), and on older zero-fee `pumpfun` trades by the same program from before `agent_trade` existed;
 - on **dust trades**, where the smaller leg (`sol_amount_lamports` or `token_amount_atomic`, in base units) is under **10,000**. At that size one unit of integer rounding moves the executed price by more than 1 bp, so any number would be rounding noise.
@@ -3369,6 +3399,7 @@ connect();
 | `pumpswap`, `raydium_amm`, `raydium_clmm`, `raydium_cpmm`, `orca`, `meteora_damm_v2`, `meteora_dlmm` | Yes |
 | `meteora_pools` | Only withdrawals, since 2026-12-25 |
 | `pumpfun`, `meteora_dbc` | No deposits or withdrawals: on a bonding curve there is no liquidity to add or remove |
+| `bisonfi`, `goonfi`, `solfi_v2`, `zerofi`, `humidifi`, `scorch` | None: these are [prop AMMs](/concepts/coverage#prop-amms) |
 
 <Warning>
 No rug alert does not mean a token is safe. A creator can also sell their tokens, and bonding curves send no rug alerts.
@@ -3839,7 +3870,7 @@ enum ProtocolType {
 }
 ```
 
-The enum has five values. Swaps on Orca and on every Meteora venue arrive as `PROTOCOL_AMM`. The request's `protocols` filter also accepts `orca`, `meteora_damm_v2`, `meteora_dbc`, `meteora_dlmm`, `meteora_pools`, `raydium_amm`, `raydium_clmm` and `raydium_cpmm`.
+The enum has five values. Swaps on Orca, on every Meteora venue and on the [prop AMMs](/concepts/coverage#prop-amms) arrive as `PROTOCOL_AMM`. The request's `protocols` filter also accepts `orca`, `meteora_damm_v2`, `meteora_dbc`, `meteora_dlmm`, `meteora_pools`, `raydium_amm`, `raydium_clmm`, `raydium_cpmm`, `bisonfi`, `goonfi`, `solfi_v2`, `zerofi`, `humidifi` and `scorch`.
 
 `price`, `token_balance`, and `sol_balance` are already decimal-adjusted doubles (not raw lamports/atomic units). `price` is SOL per whole token (the pool's `pool_price`, otherwise the executed price, decimal-adjusted). A swap with no stateable price (a zero token amount, or unknown token decimals) is skipped: it is never sent as a raw lamports-per-atom ratio. `liquidity` and `creator` are protocol-specific and absent on some venues.
 
