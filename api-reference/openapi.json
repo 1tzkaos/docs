@@ -12141,7 +12141,7 @@
     "/v2/pnl/tokens/{token}/first-buyers": {
       "get": {
         "summary": "Token first buyers",
-        "description": "The first buyers of a token, earliest first. Send `enrich=1` to add each buyer's PnL on this token. Cached for 60 seconds.\n\nOn Free, only buyers whose first buy is in the last 14 days are listed, so the list can be empty.",
+        "description": "The first buyers of a token, earliest first. Send `enrich=1` to add each buyer's PnL on this token. Cached for 60 seconds.\n\n`history_status` tells you whether we have the token's trades from its launch on. `first_buyers` is a list only when it is `ok`. With `launch_unobserved` (we did not see the launch) or `unavailable` (we could not check it), `first_buyers` is `null`.\n\nOn Free, only buyers whose first buy is in the last 14 days are listed, so the list can be empty.",
         "operationId": "getPnlV2FirstBuyers",
         "tags": [
           "Wallet PnL (v2)"
@@ -12200,8 +12200,19 @@
                     "enriched": {
                       "type": "boolean"
                     },
+                    "history_status": {
+                      "type": "string",
+                      "enum": [
+                        "ok",
+                        "launch_unobserved",
+                        "unavailable"
+                      ]
+                    },
                     "first_buyers": {
-                      "type": "array",
+                      "type": [
+                        "array",
+                        "null"
+                      ],
                       "items": {
                         "$ref": "#/components/schemas/FirstBuyerRow"
                       }
