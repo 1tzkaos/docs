@@ -3426,7 +3426,9 @@ connect();
 
 By default you get everything once Solana has confirmed it. You can now get pump.fun launches earlier:
 
-    {"type": "join", "room": "latest", "commitment": "processed"}
+```json
+{"type": "join", "room": "latest", "commitment": "processed"}
+```
 
 Without `commitment` nothing changes for you.
 
