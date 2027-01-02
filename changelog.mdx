@@ -3,6 +3,10 @@ title: "Changelog"
 description: "Changes to the Dexploit API that affect your client, newest first."
 ---
 
+<Update label="2027-01-02" description="Added: pump.fun launches before confirmation (opt-in)">
+Join `latest` with `"commitment": "processed"`. A launch that is not confirmed is withdrawn with a `retracted` message; a `slot` message says when a slot is confirmed. Trades still come only once confirmed. Rooms without this option refuse the field. Without the field nothing changes. See [new token launches before confirmation](/streaming/websocket#new-token-launches-before-confirmation-opt-in).
+</Update>
+
 <Update label="2027-01-02" description="Changed: no risk score for stablecoins and wrapped tokens">
 `/tokens/{mint}/risk`, `/intel` and `/report` now give `score` and `level` as `null`, with `not_scored_reason: "issuer_controlled"`, for stablecoins, wrapped tokens and SOL staking tokens. USDC used to show 10.0 `danger`. If your code expects a number, handle `null`, and do not read it as low risk.
 </Update>

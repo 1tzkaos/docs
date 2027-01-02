@@ -507,6 +507,27 @@ function connect() {
 connect();
 ```
 
+### New token launches before confirmation (opt-in)
+
+By default you get everything once Solana has confirmed it. You can now get pump.fun launches earlier:
+
+    {"type": "join", "room": "latest", "commitment": "processed"}
+
+Without `commitment` nothing changes for you.
+
+1. **Check the answer.** It must contain `"commitment": "processed"`. If not, you are on the confirmed feed.
+2. **Read `status` on each launch.** `processed`: not confirmed, it can still disappear. `confirmed`: final. Some pump.fun launches, and all launches on other venues, come only as `confirmed`.
+3. **Keep each launch under its `trade_id`.** On `"event_type": "retracted"`, remove the ids in `items`; ignore ids you do not know. Do not block a withdrawn id: the same token can come again, under a new id or the same one, and then it counts.
+4. **`{"type": "slot", "slot": 389120000, "status": "confirmed"}`** confirms every launch of that slot you still hold. These start at the slot in `confirms_from_slot`. No message for a slot means "not known".
+5. **Closed with code 4003?** Connect and join again, drop your unconfirmed launches and reload the recent ones. This happens when you read too slowly, and when our early feed restarts. After you leave the room, drop them too.
+
+**Trades are not early.** `subscribe`, `transaction:<mint>`, `wallet:<address>` and gRPC `StreamLive` accept the field, but each trade still comes only once confirmed. If you only want trades, leave it out. If you send it:
+- trades also carry `status`, `trade_id`, `received_ms` and `time_provisional` (gRPC: in `live`), and `maker_tags` can be `null` (not known) on WebSocket;
+- you also get slot messages, and can be disconnected as in point 5 (gRPC: `RESOURCE_EXHAUSTED`);
+- on gRPC a slot message is a `UnifiedSwap` with only `slot` set and `live.slot_confirmed = true`. It is not a trade: check that field first.
+
+Every other room refuses the field with the error `commitment_not_supported`. Join those without it; one connection can hold both kinds.
+
 ### Venues with pool events
 
 | Venues | Pool events |
