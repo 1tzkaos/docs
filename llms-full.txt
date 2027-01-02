@@ -2355,6 +2355,10 @@ If `error` is a string, treat it as the message.
 # concepts/risk-score
 
 
+<Note>
+The score adds up warning signs. It is not a measured chance of a rug pull. One sign alone can put a token in `danger`: liquidity that is not burnt gives 8.0. Read `signals[]` to see what fired before you act on the score.
+</Note>
+
 The risk score is a number from 0.0 to 10.0. A higher score means more signs of a rug pull. [`GET /tokens/{mint}/risk`](/api-reference/tokens/token-risk-score) returns every signal that fired with its weight and contribution, so you can work out the score yourself.
 
 ## Formula
