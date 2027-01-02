@@ -1737,6 +1737,13 @@
               null
             ]
           },
+          "not_scored_reason": {
+            "type": "string",
+            "enum": [
+              "issuer_controlled"
+            ],
+            "description": "Present only on a token that has no score by rule: `issuer_controlled`. `score` and `level` are then `null`."
+          },
           "status": {
             "type": "string",
             "enum": [
@@ -2033,6 +2040,13 @@
               null
             ],
             "description": "`null` when `score` is `null`."
+          },
+          "not_scored_reason": {
+            "type": "string",
+            "enum": [
+              "issuer_controlled"
+            ],
+            "description": "Present only on a token that has no score by rule: `issuer_controlled`. `score` and `level` are then `null`."
           },
           "status": {
             "type": "string",
@@ -11057,6 +11071,16 @@
             "description": "Inclusive end date (UTC, `YYYY-MM-DD`). On Free, a day more than 13 days before today (UTC) returns `403 HISTORY_WINDOW_EXCEEDED`."
           },
           {
+            "name": "tz",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "UTC"
+            },
+            "description": "Days are UTC. Add `tz` with an IANA name, for example `tz=America/New_York`, to get days in that time zone. Leaderboards are always UTC."
+          },
+          {
             "name": "pnl_mode",
             "in": "query",
             "required": false,
@@ -11275,6 +11299,16 @@
               "type": "string"
             },
             "description": "Inclusive end date (UTC, `YYYY-MM-DD`). On Free, a day more than 13 days before today (UTC) returns `403 HISTORY_WINDOW_EXCEEDED`."
+          },
+          {
+            "name": "tz",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "UTC"
+            },
+            "description": "Days are UTC. Add `tz` with an IANA name, for example `tz=America/New_York`, to get days in that time zone. Leaderboards are always UTC."
           },
           {
             "name": "pnl_mode",
@@ -11539,6 +11573,16 @@
               "type": "string"
             },
             "description": "Inclusive end date (UTC, `YYYY-MM-DD`). On Free, a day more than 13 days before today (UTC) returns `403 HISTORY_WINDOW_EXCEEDED`."
+          },
+          {
+            "name": "tz",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "UTC"
+            },
+            "description": "Days are UTC. Add `tz` with an IANA name, for example `tz=America/New_York`, to get days in that time zone. Leaderboards are always UTC."
           },
           {
             "name": "pnl_mode",

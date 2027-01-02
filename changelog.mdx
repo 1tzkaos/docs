@@ -3,6 +3,10 @@ title: "Changelog"
 description: "Changes to the Dexploit API that affect your client, newest first."
 ---
 
+<Update label="2027-01-02" description="Changed: no risk score for stablecoins and wrapped tokens">
+`/tokens/{mint}/risk`, `/intel` and `/report` now give `score` and `level` as `null`, with `not_scored_reason: "issuer_controlled"`, for stablecoins, wrapped tokens and SOL staking tokens. USDC used to show 10.0 `danger`. If your code expects a number, handle `null`, and do not read it as low risk.
+</Update>
+
 <Update label="2026-12-30" description="Changed: unknown fee rates on the live trade stream">
 Live trade stream: when we don't know a trade's fee rate, the field is now `null` instead of 0. This affects prop AMM trades and some Raydium trades.
 </Update>

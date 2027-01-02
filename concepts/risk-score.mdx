@@ -28,6 +28,12 @@ A sum of 5,000 or more gives 10.0.
 | `warning` | 5.0 ≤ score &lt; 7.5 |
 | `danger` | 7.5 ≤ score ≤ 10.0 |
 
+## Tokens we do not score
+
+Stablecoins, wrapped tokens and SOL staking tokens have no score. Their issuer keeps control of them by design, so a rug score would not measure their risk. `score` and `level` are `null` and `not_scored_reason` is `issuer_controlled`. This does not mean the token is low risk. The signals are still listed.
+
+This covers USDC, USDT, USDS, PYUSD, USDG, USD1, jitoSOL, mSOL, bSOL, WETH, cbBTC and WBTC.
+
 ## Status
 
 | `status` | Meaning |
